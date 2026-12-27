@@ -1,0 +1,25 @@
+{
+  "name": "opencode-prompt-enhancer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "OpenCode 2.3.2 TUI plugin that rewrites prompts for review before sending or copying.",
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "bun": ">=1.4.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check": "bun run typecheck && bun test"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.3.2",
+    "@opencode/theme": "2.3.2",
+    "@opentui/core": "0.8.4",
+    "@opentui/solid": "0.8.4",
+    "@types/bun": "1.4.4",
+    "solid-js": "1.9.17",
+    "typescript": "6.0.3"
+  }
+}
