@@ -51,8 +51,10 @@ The plugin is built in four steps:
 
 - OpenCode V2, tested against `v2.3.2`.
 - Bun `1.4.x` for development and tests.
-- A terminal that supports OSC 52 if you want the `Copy` action to reach the
-  system clipboard.
+- For `Copy`: the built-in system clipboard tool on macOS (`pbcopy`), Windows
+  (`clip.exe`), or Linux (`wl-copy` on Wayland, `xclip`/`xsel` on X11). Over
+  SSH, or when no system tool succeeds, the plugin falls back to terminal
+  OSC 52, which requires terminal support.
 
 ## Install
 
@@ -90,12 +92,18 @@ Notes:
   Esc to cancel. When the text is longer than the dialog, scroll with Up/Down,
   PageUp/PageDown, Home, and End.
 - `Send` (only offered when a session is open) posts the approved text to the
-  current session through `client.session.prompt`; this starts an agent turn
-  just like submitting the prompt yourself.
-- `Copy` writes the approved text to the terminal clipboard with OSC 52 and
-  closes the dialog on success. If the terminal does not support OSC 52 or the
-  copy fails, the dialog explains what happened and keeps the text visible so
-  it can be selected manually.
+  current session through `client.session.prompt`, then refreshes the session
+  data so the message appears immediately; this starts an agent turn just like
+  submitting the prompt yourself. If sending fails, the error is shown in the
+  dialog and the rewrite stays visible.
+- `Copy` writes the approved text through the system clipboard tool for the
+  current platform: `pbcopy` on macOS, `clip.exe` on Windows, and `wl-copy`
+  (Wayland) or `xclip`/`xsel` (X11) on Linux. The text is passed on the tool's
+  stdin. Over SSH it skips local tools and uses OSC 52 so the text reaches your
+  local clipboard; OSC 52 is also the fallback when the system tool fails or is
+  unavailable. The dialog closes with a success toast only after the copy
+  succeeds; otherwise it shows the reason and keeps the text visible so it can
+  be selected manually.
 - In step 1 the "rewrite" is just the draft converted to uppercase. No model is
   called and no network request is made.
 
@@ -160,10 +168,12 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
   text. The plugin cannot rewrite the input box in place and has no undo
   command; instead it remembers your last draft to prefill the dialog.
 - On the home screen there is no current session, so `Send` is not offered.
-- Clipboard copying depends on terminal OSC 52 support. When unsupported the
-  dialog keeps the text visible so it can be selected manually.
-- Only pure logic is covered by automated tests. Interactive TUI behavior is
-  verified manually against OpenCode `v2.3.2`.
+- On Linux, `Copy` needs one of the system clipboard tools or terminal OSC 52
+  support; over SSH it always relies on OSC 52. When both system copy and OSC
+  52 fail, the dialog keeps the text visible so it can be selected manually.
+- Only plugin logic (including clipboard helper selection and send handling) is
+  covered by automated tests. Interactive TUI behavior is verified manually
+  against OpenCode `v2.3.2`.
 
 ## Troubleshooting
 
@@ -175,10 +185,14 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 - **`/enhance` with no argument does nothing after selecting it from
   autocomplete:** the first Enter only accepts the command; press Enter again
   to run it.
-- **`Copy` does not reach the clipboard:** your terminal or multiplexer may not
-  support OSC 52. Enable clipboard integration in the terminal (for tmux, for
-  example, `set -g set-clipboard on`), or select the still-visible text
-  manually.
+- **`Copy` does not reach the clipboard:** on Linux, install a tool for your
+  display server (`wl-clipboard` or `xclip`/`xsel`) and make sure
+  `WAYLAND_DISPLAY`/`DISPLAY` is set. Over SSH, the copy uses OSC 52, so your
+  terminal or multiplexer must support it (for tmux, for example,
+  `set -g set-clipboard on`); otherwise select the still-visible text manually.
+- **`Send` is missing from the review dialog:** the home screen has no open
+  session, so only `Copy` and `Cancel` are offered there. Open or start a
+  session and run `/enhance` or `<leader>h` from it.
 - **`<leader>h` conflicts with another binding:** the default leader is
   `ctrl+x`; check your `keybinds` in `cli.json` once the plugin reads it in
   step 2.
@@ -198,6 +212,8 @@ Repository layout:
 - `plugin/` — the folder symlinked into OpenCode's plugin directory:
   - `tui.tsx` — plugin entry, commands, and orchestration
   - `approval-dialog.tsx` — review dialog UI
+  - `clipboard.ts` — system clipboard tools and OSC 52 fallback
+  - `send.ts` — send-and-refresh helper for the current session
   - `draft.ts` — pure draft and review-action logic
   - `errors.ts` — short user-facing error messages
 - `tests/` — offline tests for the pure logic

@@ -4,10 +4,17 @@
  * cannot send the prompt. On the home screen only Copy / Cancel are offered.
  */
 
+import process from "node:process"
 import type { ScrollBoxRenderable } from "@opentui/core"
 import type { Context } from "@opencode/plugin/tui/context"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createSignal, For, onCleanup, Show } from "solid-js"
+import {
+  copyToClipboard,
+  isSshSession,
+  runClipboardCommand,
+  systemClipboardCommands,
+} from "./clipboard"
 import {
   ACTION_LABELS,
   approvalActions,
@@ -17,6 +24,7 @@ import {
   type ApprovalAction,
 } from "./draft"
 import { shortError } from "./errors"
+import { sendRewrite } from "./send"
 
 /** `large` dialog width in OpenCode 2.3.2 (see packages/tui/src/ui/dialog.tsx). */
 const LARGE_DIALOG_COLUMNS = 88
@@ -42,7 +50,9 @@ export function ApprovalDialog(props: ApprovalDialogProps) {
   const actions = () => approvalActions(sessionID !== undefined)
   const [active, setActive] = createSignal<ApprovalAction>(DEFAULT_ACTION)
   const [busy, setBusy] = createSignal(false)
+  const [copying, setCopying] = createSignal(false)
   const [notice, setNotice] = createSignal<Notice | undefined>()
+  const locked = () => busy() || copying()
 
   let alive = true
   let scroll: ScrollBoxRenderable | undefined
@@ -63,49 +73,72 @@ export function ApprovalDialog(props: ApprovalDialogProps) {
     }
   }
 
+  function systemClipboardAvailable() {
+    if (isSshSession(process.env)) return false
+    return systemClipboardCommands(process.platform, process.env).length > 0
+  }
+
   function move(step: number) {
-    if (busy()) return
+    if (locked()) return
     setActive((current) => cycleAction(actions(), current, step))
   }
 
-  function copyText() {
-    let copied = false
+  async function copyText() {
+    if (locked()) return
+    setCopying(true)
+    setNotice(undefined)
     try {
-      if (!props.context.renderer.isOsc52Supported()) {
-        setNotice({
-          tone: "warning",
-          message:
-            "This terminal may not support clipboard copy (OSC 52). The text stays here — select it manually, or press Esc.",
-        })
+      const result = await copyToClipboard(props.text, {
+        platform: process.platform,
+        env: process.env,
+        run: runClipboardCommand,
+        osc52Supported: clipboardSupported,
+        copyOsc52: (text) => props.context.renderer.copyToClipboardOSC52(text),
+      })
+      if (!alive) return
+      setCopying(false)
+      if (!result.ok) {
+        setNotice({ tone: "warning", message: result.message })
         return
       }
-      copied = props.context.renderer.copyToClipboardOSC52(props.text)
+      props.context.ui.toast.show({ title: "Enhancer", message: "Copied rewrite to clipboard", variant: "success" })
+      props.context.ui.dialog.clear()
     } catch (error) {
+      if (!alive) return
+      setCopying(false)
       setNotice({
         tone: "warning",
         message: `Copy failed: ${shortError(error)}. The text stays here — select it manually, or press Esc.`,
       })
-      return
     }
-    if (!copied) {
-      setNotice({
-        tone: "warning",
-        message:
-          "Copy failed — this terminal may not support OSC 52. The text stays here — select it manually, or press Esc.",
-      })
-      return
-    }
-    props.context.ui.toast.show({ title: "Enhancer", message: "Copied rewrite to clipboard", variant: "success" })
-    props.context.ui.dialog.clear()
   }
 
   async function sendText() {
-    if (!sessionID || busy()) return
+    if (!sessionID || locked()) return
     setBusy(true)
     setNotice(undefined)
     try {
-      await props.context.client.session.prompt({ sessionID, text: props.text })
+      const outcome = await sendRewrite({
+        sessionID,
+        text: props.text,
+        prompt: (input) => props.context.client.session.prompt(input),
+        refresh: async () => {
+          // The public client call does not admit the message optimistically,
+          // so read the accepted session back explicitly; SSE updates continue
+          // streaming normally after this.
+          await Promise.allSettled([
+            props.context.data.session.message.sync(sessionID),
+            props.context.data.session.pending.sync(sessionID),
+            props.context.data.session.sync(sessionID),
+          ])
+        },
+      })
       if (!alive) return
+      if (!outcome.ok) {
+        setBusy(false)
+        setNotice({ tone: "error", message: outcome.message })
+        return
+      }
       props.context.ui.toast.show({ title: "Enhancer", message: "Sent rewrite to the session", variant: "success" })
       props.context.ui.dialog.clear()
     } catch (error) {
@@ -116,13 +149,13 @@ export function ApprovalDialog(props: ApprovalDialogProps) {
   }
 
   function trigger(action: ApprovalAction) {
-    if (busy()) return
+    if (locked()) return
     if (action === "cancel") {
       props.context.ui.dialog.clear()
       return
     }
     if (action === "copy") {
-      copyText()
+      void copyText()
       return
     }
     void sendText()
@@ -144,7 +177,7 @@ export function ApprovalDialog(props: ApprovalDialogProps) {
   props.context.keymap.layer(() => ({
     mode: "modal",
     priority: 1,
-    enabled: () => !busy(),
+    enabled: () => !locked(),
     commands: [
       { bind: "up", title: "Scroll rewrite up", group: "Enhancer", run: () => scrollByRows(-1) },
       { bind: "down", title: "Scroll rewrite down", group: "Enhancer", run: () => scrollByRows(1) },
@@ -198,18 +231,20 @@ export function ApprovalDialog(props: ApprovalDialogProps) {
           </text>
         )}
       </Show>
-      <Show when={!clipboardSupported() && !notice()}>
+      <Show when={!clipboardSupported() && !systemClipboardAvailable() && !notice()}>
         <text fg={theme().text.feedback.warning.base} wrapMode="word">
-          Clipboard copy may not work in this terminal (OSC 52 unsupported). The text stays visible here.
+          Clipboard copy is unavailable here (no system clipboard tool and OSC 52 unsupported). The text stays visible here.
         </text>
       </Show>
       <box flexDirection="row" justifyContent="space-between" gap={2}>
         <text fg={theme().text.faint} wrapMode="none">
           {busy()
             ? "Sending…"
-            : view().scrollable
-              ? "↑/↓ scroll · ←/→ choose · enter confirm"
-              : "←/→ choose · enter confirm"}
+            : copying()
+              ? "Copying…"
+              : view().scrollable
+                ? "↑/↓ scroll · ←/→ choose · enter confirm"
+                : "←/→ choose · enter confirm"}
         </text>
         <box flexDirection="row" gap={1} flexShrink={0}>
           <For each={actions()}>
@@ -218,16 +253,16 @@ export function ApprovalDialog(props: ApprovalDialogProps) {
                 paddingLeft={1}
                 paddingRight={1}
                 backgroundColor={
-                  active() === action && !busy() ? theme().background.action.primary.focused : undefined
+                  active() === action && !locked() ? theme().background.action.primary.focused : undefined
                 }
                 onMouseOver={() => {
-                  if (!busy()) setActive(action)
+                  if (!locked()) setActive(action)
                 }}
                 onMouseUp={() => trigger(action)}
               >
                 <text
                   fg={
-                    busy()
+                    locked()
                       ? theme().text.faint
                       : active() === action
                         ? theme().text.action.primary.focused
