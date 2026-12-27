@@ -36,9 +36,13 @@ explicit confirmation.
   the normal client API.
 - **Stateless model call.** The draft is rewritten with one request through
   `client.experimental.generate.text`: no temporary session, no tools, and no
-  session history yet. A modal progress dialog is shown while waiting; Esc
-  cancels the request. Requests time out after 30 seconds, and failures appear
-  as a visible error toast.
+  session history yet. A modal progress dialog shows the exact model being
+  used while waiting; Esc cancels the request. Requests time out after 30
+  seconds, and failures appear as a visible error toast.
+- **Strict rewrite rules.** The rewriter must preserve every requirement and
+  its exact meaning, add nothing, and leave an already clear draft nearly
+  unchanged. If the selected model fails, the error is shown and no other
+  model is tried.
 - **One request at a time.** Triggering `/enhance` or `<leader>h` while the
   draft dialog, rewrite request, or review dialog is already active shows an
   "already busy" warning and does not start a second model call.
@@ -96,11 +100,15 @@ Notes:
 - The draft dialog is prefilled with your last saved draft. Submitting an empty
   draft shows a warning and does nothing.
 - While the rewrite is in flight, a modal `Enhancer · rewriting` dialog is
-  shown. Press Esc (or otherwise close the dialog) to cancel the request.
-  Requests time out after 30 seconds.
+  shown with the model name and reference, for example
+  `Model: Big Pickle (opencode/big-pickle)`, or `Model: server default` when
+  neither `options.model` nor a current prompt model is available. Press Esc
+  (or otherwise close the dialog) to cancel the request. Requests time out
+  after 30 seconds.
 - If the model call fails (for example an unknown model, provider error, or
   empty response), the error is shown in a toast and no review dialog opens.
-  The draft is still saved as the last draft so you can retry it.
+  The plugin never falls back to another model; model selection is left
+  unchanged. The draft is still saved as the last draft so you can retry it.
 - Triggering `/enhance` or `<leader>h` again while the draft dialog, rewrite,
   or review dialog is active shows an "already busy" warning and does not start
   a second request.
@@ -156,7 +164,7 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
   present, must also be a non-empty string. A malformed option shows an
   `Invalid Enhancer model option` error toast and does not call a model.
 - Model resolution order: `options.model`, then the current prompt model, then
-  the server default.
+  the server default. A failed call is never retried with a different model.
 - Keep any existing keys in `cli.json`; only the matching `plugins` entry is
   added.
 
@@ -164,8 +172,11 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 
 - **Step 2 (current):** the plugin sends one request through
   `client.experimental.generate.text`, a stateless generation endpoint that
-  uses no session history and no tools. The request contains the rewriter
-  instructions followed by the draft under a `## Draft` heading.
+  uses no session history and no tools. The request contains rewriter
+  instructions followed by the draft under a `## Draft` heading. The
+  instructions require preserving every requirement and its exact meaning,
+  adding nothing, leaving an already clear draft nearly unchanged, and
+  returning only the rewritten prompt as plain text.
 - **Step 3 (planned):** session context will be added as clearly labeled
   sections, bounded to the last 6 session messages, the session diff, the todo
   list, and `AGENTS.md` trimmed to roughly 4000 tokens (oldest content dropped

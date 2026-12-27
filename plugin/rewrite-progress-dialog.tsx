@@ -8,6 +8,7 @@ import type { Context } from "@opencode/plugin/tui/context"
 
 export type RewriteProgressDialogProps = {
   readonly context: Context
+  readonly modelLabel: string
 }
 
 export function RewriteProgressDialog(props: RewriteProgressDialogProps) {
@@ -20,6 +21,9 @@ export function RewriteProgressDialog(props: RewriteProgressDialogProps) {
         </text>
         <text fg={theme().text.muted}>esc</text>
       </box>
+      <text fg={theme().text.base} wrapMode="word">
+        Model: {props.modelLabel}
+      </text>
       <text fg={theme().text.muted} wrapMode="word">
         Asking the model to rewrite your draft. Nothing is sent to the session.
       </text>

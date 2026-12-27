@@ -20,6 +20,10 @@ export type PromptModel = {
   readonly variant?: string
 }
 
+export type RewriteModelInfo = {
+  readonly name?: string
+}
+
 export type RewriteGenerateInput = {
   readonly prompt: string
   readonly model?: RewriteModel
@@ -119,13 +123,27 @@ export function resolveRewriteModel(options: unknown, currentPromptModel: Prompt
   return { ok: true, model }
 }
 
+/**
+ * Human-readable label for the model shown in the progress dialog.
+ * Falls back to `provider/id` when no catalog name is available, and to
+ * "server default" when the request omits the model.
+ */
+export function formatRewriteModelLabel(model: RewriteModel | undefined, info?: RewriteModelInfo): string {
+  if (!model) return "server default"
+  const ref = `${model.providerID}/${model.id}${model.variant ? `#${model.variant}` : ""}`
+  const name = nonEmptyString(info?.name)
+  return name && name !== ref ? `${name} (${ref})` : ref
+}
+
 /** Build the single stateless rewrite prompt sent to the model. */
 export function buildRewritePrompt(draft: string): string {
   return [
-    "You rewrite rough drafts into clear, specific prompts for an AI assistant.",
-    "Preserve the user's intent, requirements, and important details.",
-    "Do not answer or execute the request. Do not add unrelated tasks.",
-    "Return only the rewritten prompt as plain text, with no preamble, explanation, or code fences.",
+    "Rewrite the draft below into a clearer prompt for an AI assistant.",
+    "Preserve every requirement and its exact meaning: do not omit, weaken, strengthen, or reinterpret any requirement.",
+    "Add nothing: no new requirements, details, design choices, examples, assumptions, or commentary.",
+    "If the draft is already clear, leave it nearly unchanged. When in doubt, keep the original wording.",
+    "Do not answer or execute the request.",
+    "Return only the rewritten prompt as plain text, with no preamble, explanation, quotes, or code fences.",
     "",
     "## Draft",
     draft,

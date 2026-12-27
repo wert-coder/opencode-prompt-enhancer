@@ -15,7 +15,13 @@ import { Plugin } from "@opencode/plugin/tui"
 import { ApprovalDialog } from "./approval-dialog"
 import { draftFromArgument } from "./draft"
 import { shortError } from "./errors"
-import { createRunGuard, resolveRewriteModel, rewriteDraft } from "./rewrite"
+import {
+  createRunGuard,
+  formatRewriteModelLabel,
+  resolveRewriteModel,
+  rewriteDraft,
+  type RewriteModel,
+} from "./rewrite"
 import { RewriteProgressDialog } from "./rewrite-progress-dialog"
 
 type EnhancerState = {
@@ -44,10 +50,18 @@ export default Plugin.define({
       }
     }
 
-    function showProgress(controller: AbortController) {
+    function modelLabel(model: RewriteModel | undefined) {
+      if (!model) return formatRewriteModelLabel(model)
+      const info = context.data.location.model
+        .list(context.location)
+        ?.find((item) => item.providerID === model.providerID && item.id === model.id)
+      return formatRewriteModelLabel(model, info)
+    }
+
+    function showProgress(controller: AbortController, label: string) {
       let present = true
       context.ui.dialog.show(
-        () => <RewriteProgressDialog context={context} />,
+        () => <RewriteProgressDialog context={context} modelLabel={label} />,
         () => {
           if (!present) return
           present = false
@@ -95,7 +109,7 @@ export default Plugin.define({
         return
       }
       const controller = new AbortController()
-      const progress = showProgress(controller)
+      const progress = showProgress(controller, modelLabel(resolution.model))
       const outcome = await rewriteDraft({
         draft,
         model: resolution.model,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   buildRewritePrompt,
   createRunGuard,
+  formatRewriteModelLabel,
   modelFromOption,
   promptModelToRewriteModel,
   resolveRewriteModel,
@@ -67,11 +68,60 @@ describe("model resolution", () => {
   })
 })
 
+describe("formatRewriteModelLabel", () => {
+  test("prefers the catalog name with the provider/model reference", () => {
+    expect(
+      formatRewriteModelLabel({ providerID: "opencode", id: "big-pickle" }, { name: "Big Pickle" }),
+    ).toBe("Big Pickle (opencode/big-pickle)")
+  })
+
+  test("includes the variant in the reference", () => {
+    expect(
+      formatRewriteModelLabel(
+        { providerID: "opencode", id: "big-pickle", variant: "high" },
+        { name: "Big Pickle" },
+      ),
+    ).toBe("Big Pickle (opencode/big-pickle#high)")
+  })
+
+  test("falls back to the provider/model reference without a name", () => {
+    expect(formatRewriteModelLabel({ providerID: "opencode", id: "big-pickle" })).toBe("opencode/big-pickle")
+    expect(
+      formatRewriteModelLabel({ providerID: "opencode", id: "big-pickle" }, { name: "   " }),
+    ).toBe("opencode/big-pickle")
+  })
+
+  test("labels an omitted model as server default", () => {
+    expect(formatRewriteModelLabel(undefined)).toBe("server default")
+    expect(formatRewriteModelLabel(undefined, { name: "Ignored" })).toBe("server default")
+  })
+})
+
 describe("buildRewritePrompt", () => {
-  test("includes the rewriter instructions and the draft", () => {
+  test("requires preserving every requirement and its exact meaning", () => {
+    const prompt = buildRewritePrompt("make the login button blue and keep the change small")
+    expect(prompt).toContain("Rewrite the draft below into a clearer prompt for an AI assistant.")
+    expect(prompt).toContain(
+      "Preserve every requirement and its exact meaning: do not omit, weaken, strengthen, or reinterpret any requirement.",
+    )
+  })
+
+  test("forbids additions and keeps already-clear drafts nearly unchanged", () => {
+    const prompt = buildRewritePrompt("make the login button blue and keep the change small")
+    expect(prompt).toContain(
+      "Add nothing: no new requirements, details, design choices, examples, assumptions, or commentary.",
+    )
+    expect(prompt).toContain(
+      "If the draft is already clear, leave it nearly unchanged. When in doubt, keep the original wording.",
+    )
+  })
+
+  test("does not answer the draft and returns plain text only", () => {
     const prompt = buildRewritePrompt("fix the login bug\nkeep it small")
-    expect(prompt).toContain("Return only the rewritten prompt")
-    expect(prompt).toContain("Do not answer or execute the request")
+    expect(prompt).toContain("Do not answer or execute the request.")
+    expect(prompt).toContain(
+      "Return only the rewritten prompt as plain text, with no preamble, explanation, quotes, or code fences.",
+    )
     expect(prompt).toContain("## Draft\nfix the login bug\nkeep it small")
   })
 })
@@ -121,6 +171,20 @@ describe("rewriteDraft", () => {
       kind: "error",
       message: "Rewrite failed: Model not found: test/missing more detail",
     })
+  })
+
+  test("does not retry or switch models after a failed request", async () => {
+    const models: Array<RewriteGenerateInput["model"]> = []
+    const outcome = await rewriteDraft({
+      draft: "hello",
+      model: { providerID: "test", id: "primary" },
+      generate: async (input) => {
+        models.push(input.model)
+        throw new Error("Provider failure")
+      },
+    })
+    expect(outcome).toEqual({ ok: false, kind: "error", message: "Rewrite failed: Provider failure" })
+    expect(models).toEqual([{ providerID: "test", id: "primary" }])
   })
 
   test("normalizes non-Error failures", async () => {
