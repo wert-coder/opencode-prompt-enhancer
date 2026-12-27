@@ -4,11 +4,11 @@ An OpenCode V2 TUI plugin that rewrites a rough prompt with optional session
 context, shows the full rewrite for approval, and never sends it without an
 explicit confirmation.
 
-> **Status: step 1 of 4 (capitals spike).** The plugin currently uses a local
-> uppercase placeholder instead of a model call. The review flow, approval
-> actions, and draft handling are implemented and tested. The model rewrite,
-> session context, `cli.json` model option, and footer status are planned for
-> later steps. See [CHANGELOG.md](CHANGELOG.md) for what has landed.
+> **Status: step 2 of 4 (model rewrite).** Rewriting uses one stateless model
+> request with a timeout and cancellation. The review flow, approval actions,
+> and draft handling are implemented and tested. Session context (step 3) and
+> the footer status / context toggle (step 4) are planned. See
+> [CHANGELOG.md](CHANGELOG.md) for what has landed.
 
 ## Contents
 
@@ -34,22 +34,30 @@ explicit confirmation.
   replace the composer text. The plugin uses its own dialog, then either copies
   the approved text to the clipboard or sends it to the current session through
   the normal client API.
-- **Stateless model call (planned, step 2).** Rewriting will use one stateless
-  model request with no temporary session and no tools.
+- **Stateless model call.** The draft is rewritten with one request through
+  `client.experimental.generate.text`: no temporary session, no tools, and no
+  session history yet. A modal progress dialog is shown while waiting; Esc
+  cancels the request. Requests time out after 30 seconds, and failures appear
+  as a visible error toast.
+- **One request at a time.** Triggering `/enhance` or `<leader>h` while the
+  draft dialog, rewrite request, or review dialog is already active shows an
+  "already busy" warning and does not start a second model call.
 
 The plugin is built in four steps:
 
-1. **Current:** `/enhance` and `<leader>h` take a draft, show it in capitals,
+1. **Done:** `/enhance` and `<leader>h` take a draft, show the review dialog,
    and `Send` / `Copy` / `Cancel` work.
-2. The capitals placeholder is replaced by the model call, with timeout and
-   error handling.
+2. **Current:** the uppercase placeholder is replaced by the stateless model
+   call, with timeout, cancellation, error handling, and a busy guard.
 3. Session context is added (last messages, session diff, todo list, and
    `AGENTS.md` within a token budget).
 4. Status text and the context toggle are added to `prompt.footer.status`.
 
 ## Requirements
 
-- OpenCode V2, tested against `v2.3.2`.
+- OpenCode V2, tested against `v2.3.2`, with a model available to its server
+  (the current prompt model, an optional rewrite model in `cli.json`, or the
+  server default).
 - Bun `1.4.x` for development and tests.
 - For `Copy`: the built-in system clipboard tool on macOS (`pbcopy`), Windows
   (`clip.exe`), or Linux (`wl-copy` on Wayland, `xclip`/`xsel` on X11). Over
@@ -87,6 +95,15 @@ Notes:
   press Enter once to accept it and Enter again to run it with no argument.
 - The draft dialog is prefilled with your last saved draft. Submitting an empty
   draft shows a warning and does nothing.
+- While the rewrite is in flight, a modal `Enhancer · rewriting` dialog is
+  shown. Press Esc (or otherwise close the dialog) to cancel the request.
+  Requests time out after 30 seconds.
+- If the model call fails (for example an unknown model, provider error, or
+  empty response), the error is shown in a toast and no review dialog opens.
+  The draft is still saved as the last draft so you can retry it.
+- Triggering `/enhance` or `<leader>h` again while the draft dialog, rewrite,
+  or review dialog is active shows an "already busy" warning and does not start
+  a second request.
 - The review dialog shows the full text (scrollable when long) and defaults to
   `Cancel`. Use Left/Right or Tab to choose an action, Enter to confirm, and
   Esc to cancel. When the text is longer than the dialog, scroll with Up/Down,
@@ -104,13 +121,11 @@ Notes:
   unavailable. The dialog closes with a success toast only after the copy
   succeeds; otherwise it shows the reason and keeps the text visible so it can
   be selected manually.
-- In step 1 the "rewrite" is just the draft converted to uppercase. No model is
-  called and no network request is made.
+- The rewrite uses one stateless `client.experimental.generate.text` request:
+  no session history, tools, or temporary session are used in step 2 (session
+  context is planned for step 3).
 
 ## Configuration (`cli.json`)
-
-This section describes the planned configuration; **nothing reads `cli.json`
-in step 1**, and you do not need to create it yet.
 
 TUI-only plugin settings live in the global `~/.config/opencode/cli.json`
 (`$XDG_CONFIG_HOME/opencode/cli.json` when set). There is no project-local
@@ -136,25 +151,26 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 }
 ```
 
-- `options.model` is planned for step 2. When unset, the rewrite will use the
-  current prompt model, then the server default.
+- `options.model` selects the model used for rewrites. It must contain
+  non-empty `providerID` and `modelID` strings; `variant` is optional and, when
+  present, must also be a non-empty string. A malformed option shows an
+  `Invalid Enhancer model option` error toast and does not call a model.
+- Model resolution order: `options.model`, then the current prompt model, then
+  the server default.
 - Keep any existing keys in `cli.json`; only the matching `plugins` entry is
   added.
 
 ## What data is sent to the model
 
-- **Step 1 (current):** no model call is made and no draft, prompt, or session
-  data leaves your machine. The review dialog shows a local uppercase
-  placeholder.
-- **From step 2 onward (planned):** the plugin will send one request through
+- **Step 2 (current):** the plugin sends one request through
   `client.experimental.generate.text`, a stateless generation endpoint that
-  uses no session history and no tools. The request will contain the rewriter
-  instructions followed by clearly labeled sections for the collected context
-  and the draft.
-- The context will be bounded: the last 6 session messages, the session diff,
-  the todo list, and `AGENTS.md` trimmed to roughly 4000 tokens (oldest content
-  dropped first).
-- The request will go through the connected OpenCode server and its configured
+  uses no session history and no tools. The request contains the rewriter
+  instructions followed by the draft under a `## Draft` heading.
+- **Step 3 (planned):** session context will be added as clearly labeled
+  sections, bounded to the last 6 session messages, the session diff, the todo
+  list, and `AGENTS.md` trimmed to roughly 4000 tokens (oldest content dropped
+  first).
+- The request goes through the connected OpenCode server and its configured
   providers. No separate API key is stored by the plugin, and no temporary
   session is created.
 - Nothing is sent to the current chat unless you choose `Send` after reviewing
@@ -162,8 +178,11 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 
 ## Limitations
 
-- The current rewrite is an uppercase placeholder; real rewriting arrives in
-  step 2.
+- Step 2 is stateless: the rewrite does not see session history, session diff,
+  todos, or `AGENTS.md` yet (planned for step 3).
+- The rewrite timeout is fixed at 30 seconds.
+- Rewrite quality depends on the selected model. Empty or invalid responses
+  are reported as errors rather than shown in the review dialog.
 - OpenCode `v2.3.2` exposes no public TUI API to read or replace the composer
   text. The plugin cannot rewrite the input box in place and has no undo
   command; instead it remembers your last draft to prefill the dialog.
@@ -171,9 +190,9 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 - On Linux, `Copy` needs one of the system clipboard tools or terminal OSC 52
   support; over SSH it always relies on OSC 52. When both system copy and OSC
   52 fail, the dialog keeps the text visible so it can be selected manually.
-- Only plugin logic (including clipboard helper selection and send handling) is
-  covered by automated tests. Interactive TUI behavior is verified manually
-  against OpenCode `v2.3.2`.
+- Only plugin logic (including rewrite handling, clipboard helper selection,
+  and send handling) is covered by automated tests. Interactive TUI behavior
+  is verified manually against OpenCode `v2.3.2`.
 
 ## Troubleshooting
 
@@ -185,6 +204,14 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 - **`/enhance` with no argument does nothing after selecting it from
   autocomplete:** the first Enter only accepts the command; press Enter again
   to run it.
+- **Rewrite fails or times out:** the error toast shows the provider message.
+  Check that the selected model exists and its provider is configured in
+  OpenCode. For a fixed rewrite model, check `options.model` in `cli.json`.
+  Requests time out after 30 seconds; press Esc to cancel a request early.
+- **`Invalid Enhancer model option`:** `options.model` in `cli.json` needs
+  non-empty `providerID` and `modelID` strings (and a non-empty `variant` if
+  set). Fix the entry or remove `options.model` to use the current prompt
+  model instead.
 - **`Copy` does not reach the clipboard:** on Linux, install a tool for your
   display server (`wl-clipboard` or `xclip`/`xsel`) and make sure
   `WAYLAND_DISPLAY`/`DISPLAY` is set. Over SSH, the copy uses OSC 52, so your
@@ -194,8 +221,7 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
   session, so only `Copy` and `Cancel` are offered there. Open or start a
   session and run `/enhance` or `<leader>h` from it.
 - **`<leader>h` conflicts with another binding:** the default leader is
-  `ctrl+x`; check your `keybinds` in `cli.json` once the plugin reads it in
-  step 2.
+  `ctrl+x`; check your `keybinds` in `cli.json`.
 - **A dialog looks cut off:** resize the terminal; long rewrites scroll with
   Up/Down, PageUp/PageDown, Home, and End while the review dialog is open.
 
@@ -212,9 +238,13 @@ Repository layout:
 - `plugin/` — the folder symlinked into OpenCode's plugin directory:
   - `tui.tsx` — plugin entry, commands, and orchestration
   - `approval-dialog.tsx` — review dialog UI
+  - `rewrite-progress-dialog.tsx` — progress dialog while the rewrite runs
+  - `rewrite.ts` — model resolution, rewrite prompt, timeout/cancel/error
+    handling, and the busy guard
   - `clipboard.ts` — system clipboard tools and OSC 52 fallback
   - `send.ts` — send-and-refresh helper for the current session
   - `draft.ts` — pure draft and review-action logic
   - `errors.ts` — short user-facing error messages
-- `tests/` — offline tests for the pure logic
+- `tests/` — offline tests for the pure logic (including rewrite resolution,
+  timeout, cancellation, errors, and the busy guard)
 - `.github/workflows/ci.yml` — type check and tests

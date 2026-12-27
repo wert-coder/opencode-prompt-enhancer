@@ -1,19 +1,22 @@
 /**
- * Enhancer — OpenCode 2.3.2 TUI plugin (step 1: capitals spike).
+ * Enhancer — OpenCode 2.3.2 TUI plugin (step 2: model rewrite).
  *
- *   /enhance <draft>  rewrite the argument and open the review dialog
+ *   /enhance <draft>  rewrite the argument with the model and review it
  *   /enhance          open the draft dialog (prefilled with the last draft)
  *   <leader>h         open the draft dialog (prefilled with the last draft)
  *
- * Step 1 uses an uppercase placeholder instead of a model call. The review
- * dialog offers Send / Copy / Cancel (Copy / Cancel on the home screen) and
- * never sends without confirmation.
+ * The rewrite uses one stateless `generate.text` request (no session, no
+ * tools), with a timeout and cancellation when the progress dialog is closed.
+ * The review dialog offers Send / Copy / Cancel (Copy / Cancel on the home
+ * screen) and never sends without confirmation.
  */
 
 import { Plugin } from "@opencode/plugin/tui"
 import { ApprovalDialog } from "./approval-dialog"
-import { draftFromArgument, toCapitals } from "./draft"
+import { draftFromArgument } from "./draft"
 import { shortError } from "./errors"
+import { createRunGuard, resolveRewriteModel, rewriteDraft } from "./rewrite"
+import { RewriteProgressDialog } from "./rewrite-progress-dialog"
 
 type EnhancerState = {
   lastDraft: string
@@ -25,6 +28,7 @@ export default Plugin.define({
     const [state, update] = context.storage.store<EnhancerState>("state", {
       initial: { lastDraft: "" },
     })
+    const guard = createRunGuard()
 
     async function rememberDraft(draft: string) {
       try {
@@ -37,6 +41,27 @@ export default Plugin.define({
           message: `Could not save last draft: ${shortError(error)}`,
           variant: "warning",
         })
+      }
+    }
+
+    function showProgress(controller: AbortController) {
+      let present = true
+      context.ui.dialog.show(
+        () => <RewriteProgressDialog context={context} />,
+        () => {
+          if (!present) return
+          present = false
+          controller.abort()
+        },
+      )
+      context.ui.dialog.set({ size: "medium", centered: true })
+      return {
+        isPresent: () => present,
+        close: () => {
+          if (!present) return
+          present = false
+          context.ui.dialog.clear()
+        },
       }
     }
 
@@ -58,6 +83,40 @@ export default Plugin.define({
       })
     }
 
+    async function rewriteAndReview(draft: string) {
+      const resolution = resolveRewriteModel(context.options, context.ui.model.current())
+      if (!resolution.ok) {
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: resolution.message,
+          variant: "error",
+          duration: 8000,
+        })
+        return
+      }
+      const controller = new AbortController()
+      const progress = showProgress(controller)
+      const outcome = await rewriteDraft({
+        draft,
+        model: resolution.model,
+        signal: controller.signal,
+        generate: (input, options) => context.client.experimental.generate.text(input, options),
+      })
+      if (!progress.isPresent()) return
+      progress.close()
+      if (!outcome.ok) {
+        if (outcome.kind === "cancelled") return
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: outcome.message,
+          variant: "error",
+          duration: 8000,
+        })
+        return
+      }
+      await showReview(outcome.text)
+    }
+
     async function openDraftPrompt() {
       const previous = state.lastDraft.trim()
       const value = await context.ui.dialog.prompt({
@@ -77,10 +136,19 @@ export default Plugin.define({
         return
       }
       await rememberDraft(draft)
-      await showReview(toCapitals(draft))
+      await rewriteAndReview(draft)
     }
 
     async function enhance(input?: string) {
+      const release = guard.tryStart()
+      if (!release) {
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: "Enhancer is already busy — finish or cancel the current dialog first.",
+          variant: "warning",
+        })
+        return
+      }
       try {
         const draft = draftFromArgument(input)
         if (draft === undefined) {
@@ -88,13 +156,16 @@ export default Plugin.define({
           return
         }
         await rememberDraft(draft)
-        await showReview(toCapitals(draft))
+        await rewriteAndReview(draft)
       } catch (error) {
         context.ui.toast.show({
           title: "Enhancer",
           message: `Enhance failed: ${shortError(error)}`,
           variant: "error",
+          duration: 8000,
         })
+      } finally {
+        release()
       }
     }
 
