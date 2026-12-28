@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Changed
+
+- Replaced the rewrite instructions with a shorter, priority-ordered prompt
+  focused on preserving intent, avoiding invented details, and keeping clear
+  drafts and questions close to the original.
+
 ## 0.1.0 - 2026-12-28
 
 Initial public release.
