@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a change or new capability.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe what you would like to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. Existing workarounds or other approaches.
+  - type: markdown
+    attributes:
+      value: |
+        OpenCode Prompt Enhancer targets the OpenCode v2.3.2 TUI plugin APIs. Features that need APIs OpenCode does not expose, such as reading or replacing the composer text, are out of scope until OpenCode provides them.

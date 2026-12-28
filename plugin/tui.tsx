@@ -1,5 +1,5 @@
 /**
- * Enhancer — OpenCode 2.3.2 TUI plugin (step 4: footer status and context toggle).
+ * Enhancer — OpenCode 2.3.2 TUI plugin.
  *
  *   /enhance <draft>    rewrite the argument with the model and review it
  *   /enhance            open the draft dialog (prefilled with the last draft)

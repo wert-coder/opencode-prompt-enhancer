@@ -1,8 +1,28 @@
 {
   "name": "opencode-prompt-enhancer",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "OpenCode 2.3.2 TUI plugin that rewrites prompts for review before sending or copying.",
+  "license": "MIT",
+  "author": "wert-coder",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wert-coder/opencode-prompt-enhancer.git"
+  },
+  "homepage": "https://github.com/wert-coder/opencode-prompt-enhancer#readme",
+  "bugs": {
+    "url": "https://github.com/wert-coder/opencode-prompt-enhancer/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-v2",
+    "tui",
+    "prompt-engineering",
+    "ai",
+    "bun",
+    "typescript"
+  ],
   "type": "module",
   "packageManager": "bun@1.4.4",
   "engines": {

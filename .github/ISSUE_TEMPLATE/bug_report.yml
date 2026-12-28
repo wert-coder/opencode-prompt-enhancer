@@ -1,0 +1,61 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Remove API keys, prompts, personal data, and local paths before attaching logs or screenshots.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a session in OpenCode
+        2. Run /enhance with a draft
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: opencode-version
+    attributes:
+      label: OpenCode version
+      placeholder: v2.3.2
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and terminal
+      description: Include the OS and terminal or multiplexer you are using.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Commands and dialogs
+        - Model rewrite
+        - Session context and context toggle
+        - Send
+        - Copy and OSC 52
+        - Footer status
+        - Docs and assets
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Redact secrets, prompts, personal data, and local paths.
+      render: text
