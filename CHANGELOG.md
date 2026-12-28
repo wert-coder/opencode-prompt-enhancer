@@ -80,5 +80,17 @@ All notable changes to this project are documented in this file.
   - Added offline tests for the new prompt rules, context extraction,
     formatting, budget/trimming order, todo parsing, diff formatting,
     `AGENTS.md` discovery, partial failures, and cancellation.
+- Step 4 (footer status and context toggle):
+  - Added a `prompt.footer.status` contribution showing `✨ ready`,
+    `✨ rewriting…`, or `✨ failed`. Rewriting starts when context gathering
+    begins, returns to ready on success or cancellation, and shows failed
+    after a model/option error or timeout; `· context off` is appended while
+    context is disabled.
+  - Added `/enhance-context` to toggle session context on or off. The setting
+    is saved in plugin storage (`contextEnabled`, defaulting to on for existing
+    stored state) and applies to later rewrites on both session and home
+    routes; when off, no messages, diff, todos, or `AGENTS.md` are gathered.
+  - Added offline tests for the status labels/tones, context-off footer text,
+    and persisted context-toggle defaults.
 - Development setup: strict TypeScript config, offline Bun tests for the pure
   logic, and a GitHub Actions workflow running type check and tests.
