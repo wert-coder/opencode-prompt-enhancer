@@ -1,5 +1,7 @@
 # OpenCode Prompt Enhancer
 
+![OpenCode Prompt Enhancer banner: OpenCode V2 TUI plugin — rough draft in, precise task brief out](assets/readme-banner.svg)
+
 OpenCode Prompt Enhancer is an OpenCode V2 TUI plugin that rewrites a rough
 prompt into a precise task brief, optionally using bounded session context.
 Every rewrite is shown for review before it is copied to the clipboard or sent
@@ -24,6 +26,8 @@ to the current session.
 - [Development](#development)
 
 ## Overview
+
+![How a rewrite flows: draft entry, optional bounded context, one stateless rewrite request, and review before Send, Copy, or Cancel](assets/workflow-diagram.svg)
 
 | Capability | Behavior |
 | --- | --- |
@@ -436,4 +440,5 @@ workflow in `.github/workflows/ci.yml` runs `bun install --frozen-lockfile`,
 | `plugin/draft.ts` | Pure draft and review-action logic. |
 | `plugin/errors.ts` | Short user-facing error messages. |
 | `tests/` | Offline tests for pure logic, including rewrite resolution, prompt rules, timeout, cancellation, errors, busy guard, context assembly and budget, `AGENTS.md` discovery, footer status labels, context-toggle defaults, draft and review actions, clipboard selection, and send handling. |
+| `assets/` | Static SVG banner and workflow diagram used in this README. |
 | `.github/workflows/ci.yml` | Type check and tests. |
