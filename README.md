@@ -1,8 +1,8 @@
 # OpenCode Prompt Enhancer
 
 OpenCode Prompt Enhancer is an OpenCode V2 TUI plugin that rewrites a rough
-prompt into a precise task brief, optionally using bounded session context. The
-rewrite is always shown for review before it is copied to the clipboard or sent
+prompt into a precise task brief, optionally using bounded session context.
+Every rewrite is shown for review before it is copied to the clipboard or sent
 to the current session.
 
 > **Verification status:** CI runs type checking and offline unit tests for pure
@@ -25,41 +25,23 @@ to the current session.
 
 ## Overview
 
-- **Draft entry:** open a draft dialog with `<leader>h` or `/enhance`, or pass
-  the draft directly as `/enhance <draft>`.
-- **Stateless rewrite:** send the draft and optional context in one
-  `client.experimental.generate.text` request, with no temporary session and no
-  tools. The model request has a 30-second timeout, supports cancellation, and
-  never retries with another model.
-- **Review before delivery:** show the full rewrite in a scrollable dialog with
-  `Send`, `Copy`, and `Cancel`. `Cancel` is selected by default so an accidental
-  Enter cannot send. The home screen offers only `Copy` and `Cancel`.
-- **Bounded context (when enabled):** on a session route, include the last 6
-  conversational messages, the current session diff, the latest completed todo
-  list, and `AGENTS.md` from the global config directory and project ancestors.
-  On the home screen, include only `AGENTS.md`.
-- **Context toggle and footer status:** `/enhance-context` toggles context for
-  later rewrites and persists the setting; the session prompt footer contributes
-  a `prompt.footer.status` entry.
-- **Single-flight guard:** triggering `/enhance` or `<leader>h` while the draft
-  dialog, rewrite request, or review dialog is active shows an "already busy"
-  warning and does not start a second request.
+| Capability | Behavior |
+| --- | --- |
+| **Draft entry** | Open a draft dialog with `<leader>h` or `/enhance`, or pass the draft directly as `/enhance <draft>`. |
+| **Stateless rewrite** | Send the draft and optional context in one `client.experimental.generate.text` request, with no temporary session and no tools. The model request has a 30-second timeout, supports cancellation, and never retries with another model. |
+| **Review before delivery** | Show the full rewrite in a scrollable dialog with `Send`, `Copy`, and `Cancel`. `Cancel` is selected by default so an accidental Enter cannot send. The home screen offers only `Copy` and `Cancel`. |
+| **Bounded context** | When enabled, include the last 6 conversational messages, the current session diff, the latest completed todo list, and `AGENTS.md` from the global config directory and project ancestors on a session route. On the home screen, include only `AGENTS.md`. |
+| **Context toggle and footer status** | `/enhance-context` toggles context for later rewrites and persists the setting. The session prompt footer contributes a `prompt.footer.status` entry. |
+| **Single-flight guard** | Triggering `/enhance` or `<leader>h` while the draft dialog, rewrite request, or review dialog is active shows an "already busy" warning and does not start a second request. |
 
 ## Requirements
 
-- OpenCode V2; the plugin is written against the OpenCode `v2.3.2` TUI plugin
-  APIs.
-- A model available to the connected OpenCode server through the current prompt
-  model, `options.model` in `cli.json`, or the server default.
-- Bun `1.4.x` for development and tests. CI uses Bun `1.4.4`.
-- For `Copy`, the platform clipboard tool on a local session:
-  - macOS: `pbcopy`
-  - Windows: `clip.exe`
-  - Linux: `wl-copy` on Wayland (`WAYLAND_DISPLAY`), or `xclip`/`xsel` on X11
-    (`DISPLAY`)
-
-  Over SSH, or when no system tool succeeds, the plugin falls back to terminal
-  OSC 52, which requires terminal support.
+| Requirement | Details |
+| --- | --- |
+| OpenCode | V2; the plugin is written against the OpenCode `v2.3.2` TUI plugin APIs. |
+| Model | A model available to the connected OpenCode server through the current prompt model, `options.model` in `cli.json`, or the server default. |
+| Development | Bun `1.4.x` for development and tests. CI uses Bun `1.4.4`. |
+| Clipboard (`Copy`) | On a local session, the platform clipboard tool: `pbcopy` on macOS, `clip.exe` on Windows, or `wl-copy` on Wayland (`WAYLAND_DISPLAY`) / `xclip` or `xsel` on X11 (`DISPLAY`) on Linux. Over SSH, or when no system tool succeeds, the plugin falls back to terminal OSC 52, which requires terminal support. |
 
 ## Install
 
@@ -101,12 +83,14 @@ Notes:
    The draft is saved as the last draft before the rewrite starts so it can be
    retried.
 2. **Rewrite.** A modal `Enhancer · rewriting` dialog shows the exact model
-   label while context is gathered and the request is in flight. Labels use the
-   model name with its `provider/model` reference when available, for example
-   `Model: Model Name (provider/model-id)`. The reference includes `#variant`
-   when a variant is set. If no display name is available, the label is the
-   `provider/model-id` reference. If no model is selected, it shows
-   `Model: server default`.
+   label while context is gathered and the request is in flight.
+   - Labels use the model name with its `provider/model` reference when
+     available, for example `Model: Model Name (provider/model-id)`.
+   - The reference includes `#variant` when a variant is set.
+   - If no display name is available, the label is the `provider/model-id`
+     reference.
+   - If no model is selected, it shows `Model: server default`.
+
    Press Esc, or otherwise close the dialog, to cancel the request. The model
    request times out after 30 seconds.
 3. **Handle failure.** If the model call fails (for example, an unknown model,
@@ -134,12 +118,10 @@ Notes:
 
 ### Session context and `/enhance-context`
 
-When context is on, the plugin gathers bounded session context client-side and
-sends it under `## Context`:
-
-- **Session route:** recent messages, session diff, todo list, and `AGENTS.md`.
-- **Home screen:** only `AGENTS.md`; there is no session history, diff, or todo
-  list to include.
+| Route | Context sources when enabled |
+| --- | --- |
+| **Session** | Recent messages, session diff, todo list, and `AGENTS.md`. |
+| **Home screen** | Only `AGENTS.md`; there is no session history, diff, or todo list to include. |
 
 `/enhance-context` toggles the persisted `contextEnabled` setting and shows a
 toast. An absent stored setting defaults to on. When context is off, no context
@@ -152,23 +134,19 @@ and budget.
 
 ### Footer status
 
-The plugin contributes to `prompt.footer.status` on session prompts. The status
-labels defined in `plugin/status.ts` are:
+| Status | Meaning |
+| --- | --- |
+| `✨ ready` | Idle; also shown after a successful rewrite or cancellation. |
+| `✨ rewriting…` | Context gathering and the model request are in flight. |
+| `✨ failed` | A failed attempt, including an invalid model option, timeout, or error. |
+| `· context off` | Appended to any of the above while context is disabled. |
 
-- `✨ ready`
-- `✨ rewriting…` while context gathering and the model request are in flight
-- `✨ failed` after a failed attempt, including an invalid model option,
-  timeout, or error
-- `· context off` appended to any of the above while context is disabled
-
-The status returns to `✨ ready` after a successful rewrite or cancellation, and
-starting a rewrite changes it to `✨ rewriting…`. It is shown only in the session
-prompt footer, not on the home screen. The status is shared across sessions in
-the TUI, reflects the most recent enhance attempt, and resets to `✨ ready` when
-the TUI restarts or the plugin reloads because it is not persisted.
-
-Footer status rendering, live transitions, session/home visibility, and restart
-behavior were manually verified.
+The status is shown only in the session prompt footer (`prompt.footer.status`),
+not on the home screen. It is shared across sessions in the TUI, reflects the
+most recent enhance attempt, and resets to `✨ ready` when the TUI restarts or
+the plugin reloads because it is not persisted. Starting a rewrite changes it to
+`✨ rewriting…`. Footer status rendering, live transitions, session/home
+visibility, and restart behavior were manually verified.
 
 ### Model selection
 
@@ -277,35 +255,23 @@ entirely when `/enhance-context` has turned context off on either a session or
 the home route. Sections are clearly labeled and only non-empty sections are
 sent:
 
-- **`### Recent messages`** — up to the last 6 user/assistant conversational
-  messages from `client.session.context`. User text, assistant text, and compact
-  summaries of tool calls are included. Tool inputs are truncated; failed tools
-  and commands with a non-zero exit code include a short error/output excerpt.
-  Reasoning parts, full tool outputs, and raw `todowrite` calls are omitted;
-  control messages such as agent/model switches are skipped.
-- **`### Session diff`** — file status/counts and patches from
-  `client.session.diff`. Patches may be truncated.
-- **`### Todo list`** — the latest completed `todowrite` tool call's list found
-  in the session context messages, when the experimental todo tool has been
-  used.
-- **`### AGENTS.md`** — contents of `AGENTS.md` from the global OpenCode config
-  directory (`$OPENCODE_CONFIG_DIR`, `$XDG_CONFIG_HOME/opencode`, or
-  `~/.config/opencode`) and project ancestor directories up to the home
-  directory (or the filesystem root outside home). Only `AGENTS.md` is read,
-  not `CLAUDE.md` or other instruction files.
+| Section | Source | Included |
+| --- | --- | --- |
+| `### Recent messages` | `client.session.context` | Up to the last 6 user/assistant conversational messages. User text, assistant text, and compact summaries of tool calls are included. Tool inputs are truncated; failed tools and commands with a non-zero exit code include a short error/output excerpt. Reasoning parts, full tool outputs, and raw `todowrite` calls are omitted; control messages such as agent/model switches are skipped. |
+| `### Session diff` | `client.session.diff` | File status/counts and patches. Patches may be truncated. |
+| `### Todo list` | Latest completed `todowrite` tool call in the session context messages | Included when the experimental todo tool has been used. |
+| `### AGENTS.md` | Global OpenCode config directory and project ancestors | Contents of `AGENTS.md` from `$OPENCODE_CONFIG_DIR`, `$XDG_CONFIG_HOME/opencode`, or `~/.config/opencode`, plus project ancestor directories up to the home directory (or the filesystem root outside home). Only `AGENTS.md` is read, not `CLAUDE.md` or other instruction files. |
 
-Budget and trimming:
+**Budget and trimming:**
 
-- The context block is capped at roughly 4000 tokens, estimated at 4 characters
-  per token.
-- Space is shared by weight: messages 35%, session diff 30%, `AGENTS.md` 25%,
-  and todo list 10%. Sections that need less return the remainder to the
-  others.
-- Newer messages and nearer `AGENTS.md` files are kept. Older messages,
-  farther/global `AGENTS.md` files, and later diff patches are dropped first.
-- If the budget cannot fit a section header, no context is sent.
+| Rule | Behavior |
+| --- | --- |
+| Token budget | Capped at roughly 4000 tokens, estimated at 4 characters per token. |
+| Allocation | Shared by weight: messages 35%, session diff 30%, `AGENTS.md` 25%, and todo list 10%. Sections that need less return the remainder to the others. |
+| Retention | Newer messages and nearer `AGENTS.md` files are kept. Older messages, farther/global `AGENTS.md` files, and later diff patches are dropped first. |
+| Minimum fit | If the budget cannot fit a section header, no context is sent. |
 
-Home screen and failures:
+**Home screen and failures:**
 
 - On the home screen, there is no session history, diff, or todo list, so only
   `AGENTS.md` can be included when context is on.
@@ -325,6 +291,11 @@ Home screen and failures:
   both session and home routes.
 
 ## Verification status
+
+| Scope | Verification |
+| --- | --- |
+| Pure plugin logic | Automated type checking and offline unit tests in CI. |
+| Interactive TUI | Not covered by automated tests; manually tested, with the checklist in GitHub issue #5 complete. |
 
 ### Automated checks (CI)
 
@@ -361,34 +332,35 @@ tested, and the checklist in GitHub issue #5 is complete:
 
 ## Limitations
 
-- Session context is best-effort and approximate: the 4000-token budget uses a
-  4-characters-per-token estimate, and failed context reads are silently
-  omitted.
-- Context is limited to the last 6 conversational messages, the current
+- **Context budget and sources:** session context is best-effort and
+  approximate. The 4000-token budget uses a 4-characters-per-token estimate,
+  and failed context reads are silently omitted.
+- **Context scope:** limited to the last 6 conversational messages, the current
   `session.diff`, the latest completed `todowrite` list, and global/project
   `AGENTS.md`. Earlier history, full tool outputs, and `CLAUDE.md` are not
   included. The todo list section appears only if the experimental todo tool
   was used in the session.
-- On the home screen, there is no session history, diff, or todo list, so only
+- **Home screen:** there is no session history, diff, or todo list, so only
   `AGENTS.md` is available when context is on. `Send` is not offered because
   there is no current session.
-- The 30-second model timeout starts after context gathering. Context gathering
-  happens first, is cancellable with Esc, and is not counted toward that
-  timeout.
-- Footer status appears only in the session prompt footer, not on the home
+- **Timeout:** the 30-second model timeout starts after context gathering.
+  Context gathering happens first, is cancellable with Esc, and is not counted
+  toward that timeout.
+- **Footer status:** appears only in the session prompt footer, not on the home
   screen, and is not persisted across TUI restarts or plugin reloads. It is
   shared across sessions and reflects the most recent enhance attempt.
-- The context toggle applies to later rewrites, not one already in progress.
-- Rewrite quality depends on the selected model. Empty or invalid responses are
-  reported as errors rather than shown in the review dialog.
-- OpenCode `v2.3.2` exposes no public TUI API to read or replace the composer
-  text. The plugin cannot rewrite the input box in place and has no undo
-  command.
-- On Linux, `Copy` needs one of the supported clipboard tools or terminal OSC
-  52 support; over SSH it relies on OSC 52. When both system copy and OSC 52
-  fail, the dialog keeps the text visible for manual selection.
-- Automated tests cover pure plugin logic only; interactive TUI behavior was
-  manually verified as described in
+- **Context toggle:** applies to later rewrites, not one already in progress.
+- **Model output:** rewrite quality depends on the selected model. Empty or
+  invalid responses are reported as errors rather than shown in the review
+  dialog.
+- **Composer:** OpenCode `v2.3.2` exposes no public TUI API to read or replace
+  the composer text. The plugin cannot rewrite the input box in place and has
+  no undo command.
+- **Clipboard:** on Linux, `Copy` needs one of the supported clipboard tools or
+  terminal OSC 52 support; over SSH it relies on OSC 52. When both system copy
+  and OSC 52 fail, the dialog keeps the text visible for manual selection.
+- **Test coverage:** automated tests cover pure plugin logic only; interactive
+  TUI behavior was manually verified as described in
   [Verification status](#verification-status).
 
 ## Troubleshooting
@@ -447,24 +419,21 @@ bun run check
 workflow in `.github/workflows/ci.yml` runs `bun install --frozen-lockfile`,
 `bun run typecheck`, and `bun test` on pushes to `main` and pull requests.
 
-Repository layout:
+### Repository layout
 
-- `plugin/` — the directory symlinked into OpenCode's plugin directory:
-  - `tui.tsx` — plugin entry, commands, footer slot, and orchestration
-  - `approval-dialog.tsx` — review dialog UI
-  - `rewrite-progress-dialog.tsx` — progress dialog while the rewrite runs
-  - `footer-status.tsx` — prompt footer status UI
-  - `status.ts` — status labels/tones and context-toggle helpers
-  - `rewrite.ts` — model resolution, rewrite instructions/prompt,
-    timeout/cancel/error handling, and the busy guard
-  - `context.ts` — session context gathering, formatting, token budget, and
-    `AGENTS.md` discovery
-  - `clipboard.ts` — system clipboard tools and OSC 52 fallback
-  - `send.ts` — send-and-refresh helper for the current session
-  - `draft.ts` — pure draft and review-action logic
-  - `errors.ts` — short user-facing error messages
-- `tests/` — offline tests for pure logic, including rewrite resolution, prompt
-  rules, timeout, cancellation, errors, busy guard, context assembly and budget,
-  `AGENTS.md` discovery, footer status labels, context-toggle defaults, draft
-  and review actions, clipboard selection, and send handling
-- `.github/workflows/ci.yml` — type check and tests
+| Path | Responsibility |
+| --- | --- |
+| `plugin/` | Directory symlinked into OpenCode's plugin directory. |
+| `plugin/tui.tsx` | Plugin entry, commands, footer slot, and orchestration. |
+| `plugin/approval-dialog.tsx` | Review dialog UI. |
+| `plugin/rewrite-progress-dialog.tsx` | Progress dialog while the rewrite runs. |
+| `plugin/footer-status.tsx` | Prompt footer status UI. |
+| `plugin/status.ts` | Status labels/tones and context-toggle helpers. |
+| `plugin/rewrite.ts` | Model resolution, rewrite instructions/prompt, timeout/cancel/error handling, and the busy guard. |
+| `plugin/context.ts` | Session context gathering, formatting, token budget, and `AGENTS.md` discovery. |
+| `plugin/clipboard.ts` | System clipboard tools and OSC 52 fallback. |
+| `plugin/send.ts` | Send-and-refresh helper for the current session. |
+| `plugin/draft.ts` | Pure draft and review-action logic. |
+| `plugin/errors.ts` | Short user-facing error messages. |
+| `tests/` | Offline tests for pure logic, including rewrite resolution, prompt rules, timeout, cancellation, errors, busy guard, context assembly and budget, `AGENTS.md` discovery, footer status labels, context-toggle defaults, draft and review actions, clipboard selection, and send handling. |
+| `.github/workflows/ci.yml` | Type check and tests. |
