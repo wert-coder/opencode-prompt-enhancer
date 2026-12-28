@@ -1,24 +1,28 @@
 /**
- * Enhancer — OpenCode 2.3.2 TUI plugin (step 3: bounded session context).
+ * Enhancer — OpenCode 2.3.2 TUI plugin (step 4: footer status and context toggle).
  *
- *   /enhance <draft>  rewrite the argument with the model and review it
- *   /enhance          open the draft dialog (prefilled with the last draft)
- *   <leader>h         open the draft dialog (prefilled with the last draft)
+ *   /enhance <draft>    rewrite the argument with the model and review it
+ *   /enhance            open the draft dialog (prefilled with the last draft)
+ *   <leader>h           open the draft dialog (prefilled with the last draft)
+ *   /enhance-context    turn bounded session context on or off
  *
  * The rewrite uses one stateless `generate.text` request (no session, no
  * tools), with a timeout and cancellation when the progress dialog is closed.
- * When a session is open, recent messages, the current session diff, the
- * latest todo list, and AGENTS.md are packed into a labeled block capped at
- * roughly 4000 tokens and sent as information with the draft. The review
- * dialog offers Send / Copy / Cancel (Copy / Cancel on the home screen) and
- * never sends without confirmation.
+ * When context is on and a session is open, recent messages, the current
+ * session diff, the latest todo list, and AGENTS.md are packed into a labeled
+ * block capped at roughly 4000 tokens and sent as information with the draft.
+ * The prompt footer shows ready / rewriting / failed status. The review dialog
+ * offers Send / Copy / Cancel (Copy / Cancel on the home screen) and never
+ * sends without confirmation.
  */
 
 import { Plugin } from "@opencode/plugin/tui"
+import { createSignal } from "solid-js"
 import { ApprovalDialog } from "./approval-dialog"
 import { collectSessionContext, loadLocalAgentsFiles } from "./context"
 import { draftFromArgument } from "./draft"
 import { shortError } from "./errors"
+import { EnhancerFooterStatus } from "./footer-status"
 import {
   createRunGuard,
   formatRewriteModelLabel,
@@ -27,18 +31,22 @@ import {
   type RewriteModel,
 } from "./rewrite"
 import { RewriteProgressDialog } from "./rewrite-progress-dialog"
+import { isContextEnabled, toggleContextEnabled, type EnhanceStatus } from "./status"
 
 type EnhancerState = {
   lastDraft: string
+  contextEnabled: boolean
 }
 
 export default Plugin.define({
   id: "enhancer",
   setup(context) {
     const [state, update] = context.storage.store<EnhancerState>("state", {
-      initial: { lastDraft: "" },
+      initial: { lastDraft: "", contextEnabled: true },
     })
     const guard = createRunGuard()
+    const [status, setStatus] = createSignal<EnhanceStatus>("ready")
+    const contextEnabled = () => isContextEnabled(state.contextEnabled)
 
     async function rememberDraft(draft: string) {
       try {
@@ -117,6 +125,7 @@ export default Plugin.define({
       const sessionID = route.type === "session" ? route.sessionID : undefined
       const resolution = resolveRewriteModel(context.options, context.ui.model.current())
       if (!resolution.ok) {
+        setStatus("failed")
         context.ui.toast.show({
           title: "Enhancer",
           message: resolution.message,
@@ -126,14 +135,20 @@ export default Plugin.define({
         return
       }
       const controller = new AbortController()
+      setStatus("rewriting")
       const progress = showProgress(controller, modelLabel(resolution.model))
       let sessionContext = ""
-      try {
-        sessionContext = await gatherContext(sessionID, controller.signal)
-      } catch {
-        sessionContext = ""
+      if (contextEnabled()) {
+        try {
+          sessionContext = await gatherContext(sessionID, controller.signal)
+        } catch {
+          sessionContext = ""
+        }
       }
-      if (!progress.isPresent()) return
+      if (!progress.isPresent()) {
+        setStatus("ready")
+        return
+      }
       const outcome = await rewriteDraft({
         draft,
         context: sessionContext,
@@ -141,10 +156,17 @@ export default Plugin.define({
         signal: controller.signal,
         generate: (input, options) => context.client.experimental.generate.text(input, options),
       })
-      if (!progress.isPresent()) return
+      if (!progress.isPresent()) {
+        setStatus("ready")
+        return
+      }
       progress.close()
       if (!outcome.ok) {
-        if (outcome.kind === "cancelled") return
+        if (outcome.kind === "cancelled") {
+          setStatus("ready")
+          return
+        }
+        setStatus("failed")
         context.ui.toast.show({
           title: "Enhancer",
           message: outcome.message,
@@ -153,6 +175,7 @@ export default Plugin.define({
         })
         return
       }
+      setStatus("ready")
       await showReview(outcome.text, sessionID)
     }
 
@@ -197,6 +220,7 @@ export default Plugin.define({
         await rememberDraft(draft)
         await rewriteAndReview(draft)
       } catch (error) {
+        setStatus("failed")
         context.ui.toast.show({
           title: "Enhancer",
           message: `Enhance failed: ${shortError(error)}`,
@@ -205,6 +229,26 @@ export default Plugin.define({
         })
       } finally {
         release()
+      }
+    }
+
+    async function toggleContext() {
+      const enabled = toggleContextEnabled(state.contextEnabled)
+      try {
+        await update((current) => {
+          current.contextEnabled = enabled
+        })
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: enabled ? "Session context is on." : "Session context is off.",
+          variant: "info",
+        })
+      } catch (error) {
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: `Could not save context setting: ${shortError(error)}`,
+          variant: "warning",
+        })
       }
     }
 
@@ -222,7 +266,31 @@ export default Plugin.define({
           enabled: () => true,
           run: (input) => enhance(input),
         },
+        {
+          id: "enhancer.context",
+          title: "Enhancer: Toggle session context",
+          description: "Turn session context (recent messages, diff, todo list, AGENTS.md) on or off for rewrites.",
+          group: "Enhancer",
+          slash: { name: "enhance-context" },
+          enabled: () => true,
+          run: () => toggleContext(),
+        },
       ],
     }))
+
+    const disposeFooter = context.ui.slot({
+      append: "prompt.footer.status",
+      render: () => (
+        <EnhancerFooterStatus
+          context={context}
+          status={status}
+          contextEnabled={contextEnabled}
+        />
+      ),
+    })
+
+    return () => {
+      disposeFooter()
+    }
   },
 })

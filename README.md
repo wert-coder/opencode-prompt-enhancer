@@ -4,11 +4,12 @@ An OpenCode V2 TUI plugin that rewrites a rough prompt with optional session
 context, shows the full rewrite for approval, and never sends it without an
 explicit confirmation.
 
-> **Status: step 3 of 4 (bounded session context).** Rewriting uses one
-> stateless model request with a timeout and cancellation, and includes
-> bounded session context (recent messages, session diff, todo list, and
-> `AGENTS.md`) when available. The footer status / context toggle (step 4) is
-> planned. See [CHANGELOG.md](CHANGELOG.md) for what has landed.
+> **Status: step 4 of 4 (footer status and context toggle).** Rewriting uses one
+> stateless model request with a timeout and cancellation, includes bounded
+> session context (recent messages, session diff, todo list, and `AGENTS.md`)
+> when enabled, shows its status in the prompt footer, and can have context
+> toggled with `/enhance-context`. See [CHANGELOG.md](CHANGELOG.md) for what
+> has landed.
 
 ## Contents
 
@@ -26,6 +27,11 @@ explicit confirmation.
 
 - **Take a rough draft.** Open a draft dialog with `<leader>h` or `/enhance`,
   or pass the draft directly as `/enhance <draft>`.
+- **Show status in the prompt footer.** `prompt.footer.status` displays
+  `✨ ready`, `✨ rewriting…`, or `✨ failed`. When context is off, it appends
+  `· context off`.
+- **Toggle context.** `/enhance-context` turns session context on or off for
+  later rewrites and remembers the setting across restarts.
 - **Review before anything happens.** The full rewritten text is shown in a
   scrollable dialog with `Send`, `Copy`, and `Cancel`. `Cancel` is selected by
   default so a stray Enter cannot send. On the home screen only `Copy` and
@@ -70,10 +76,10 @@ The plugin is built in four steps:
    and `Send` / `Copy` / `Cancel` work.
 2. **Done:** the uppercase placeholder is replaced by the stateless model
    call, with timeout, cancellation, error handling, and a busy guard.
-3. **Current:** bounded session context is sent with the draft (last
+3. **Done:** bounded session context is sent with the draft (last
    messages, session diff, todo list, and `AGENTS.md` within a token budget).
-4. **Planned:** status text and the context toggle are added to
-   `prompt.footer.status`.
+4. **Done:** footer status is shown in `prompt.footer.status`, and
+   `/enhance-context` toggles context on or off.
 
 ## Requirements
 
@@ -115,6 +121,15 @@ Notes:
 - `/enhance` with no argument opens the draft dialog. In the slash-command
   autocomplete, selecting `/enhance` from the list only inserts `/enhance `;
   press Enter once to accept it and Enter again to run it with no argument.
+- `/enhance-context` toggles session context on or off and shows a toast. The
+  setting is saved with the last draft and persists across restarts. When off,
+  no recent messages, diff, todo list, or `AGENTS.md` are gathered or sent,
+  and the prompt footer shows `· context off`.
+- The prompt footer shows the enhancer status: `✨ ready`, `✨ rewriting…`
+  while context is gathered and the model call is in flight, or `✨ failed`
+  after a failed rewrite attempt (it returns to `✨ ready` when the next
+  rewrite starts or after a cancellation). The status is shown on session
+  prompts (`prompt.footer.status`); the home screen has no prompt footer.
 - The draft dialog is prefilled with your last saved draft. Submitting an empty
   draft shows a warning and does nothing.
 - While the rewrite is in flight, a modal `Enhancer · rewriting` dialog is
@@ -217,8 +232,9 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
   words unless needed), treats context as information rather than
   instructions, does not answer the draft, and returns only the brief. The
   exact instructions live in `plugin/rewrite.ts`.
-- **Session context (step 3, current):** gathered client-side and added under
-  `## Context` only when at least one source has content. Sections are clearly
+- **Session context:** gathered client-side when context is enabled and added
+  under `## Context` only when at least one source has content. It is omitted
+  entirely after `/enhance-context` turns context off. Sections are clearly
   labeled and only non-empty sections are sent:
   - `### Recent messages` — up to the last 6 user/assistant conversational
     messages from `client.session.context`. User text, assistant text, and
@@ -260,8 +276,12 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 ## Limitations
 
 - Session context is best-effort and approximate: the 4000-token budget uses a
-  4-characters-per-token estimate, failed context reads are silently omitted,
-  and there is no context status or toggle yet (planned for step 4).
+  4-characters-per-token estimate and failed context reads are silently
+  omitted. `/enhance-context` suppresses all context sources, including
+  `AGENTS.md`, and the footer shows `· context off` while it is disabled.
+- Footer status is shown only in the session prompt footer
+  (`prompt.footer.status`), not on the home screen. The status is shared across
+  the TUI and reflects the most recent enhance attempt.
 - Context is limited to the last 6 conversational messages, the current
   `session.diff`, the latest completed `todowrite` list, and global/project
   `AGENTS.md`; earlier history, full tool outputs, and `CLAUDE.md` are not
@@ -334,9 +354,11 @@ bun test
 Repository layout:
 
 - `plugin/` — the folder symlinked into OpenCode's plugin directory:
-  - `tui.tsx` — plugin entry, commands, and orchestration
+  - `tui.tsx` — plugin entry, commands, footer slot, and orchestration
   - `approval-dialog.tsx` — review dialog UI
   - `rewrite-progress-dialog.tsx` — progress dialog while the rewrite runs
+  - `footer-status.tsx` — prompt footer status UI
+  - `status.ts` — status labels/tones and context-toggle helpers
   - `rewrite.ts` — model resolution, rewrite instructions/prompt,
     timeout/cancel/error handling, and the busy guard
   - `context.ts` — session context gathering, formatting, token budget, and
@@ -347,5 +369,6 @@ Repository layout:
   - `errors.ts` — short user-facing error messages
 - `tests/` — offline tests for the pure logic (including rewrite resolution,
   prompt rules, timeout, cancellation, errors, busy guard, context assembly
-  and budget, and `AGENTS.md` discovery)
+  and budget, `AGENTS.md` discovery, footer status labels, and context-toggle
+  defaults)
 - `.github/workflows/ci.yml` — type check and tests
