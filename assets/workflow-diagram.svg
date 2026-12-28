@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+  <title id="title">How a rewrite flows</title>
+  <desc id="desc">Draft entry leads to optional bounded context, then one stateless rewrite request, then a review dialog before delivery. Session context includes recent messages, session diff, todo list, and AGENTS.md; the home screen includes only AGENTS.md. Review offers Send on a session, Copy with clipboard or OSC 52, and Cancel.</desc>
+
+  <g font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <rect x="0.5" y="0.5" width="1199" height="519" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+
+    <text x="48" y="46" fill="#1f2328" font-size="21" font-weight="700">How a rewrite works</text>
+    <text x="48" y="70" fill="#57606a" font-size="13.5">Optional context, one model call, and review before Send or Copy</text>
+    <line x1="48" y1="90" x2="1152" y2="90" stroke="#d8dee4"/>
+
+    <!-- Draft -->
+    <rect x="48.5" y="110.5" width="248" height="336" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="66" y="147" fill="#1f2328" font-size="19" font-weight="700">Draft</text>
+    <line x1="66" y1="163" x2="279" y2="163" stroke="#d8dee4"/>
+
+    <rect x="66" y="179" width="213" height="64" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <text x="78" y="202" fill="#0550ae" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5">/enhance &lt;draft&gt;</text>
+    <text x="78" y="225" fill="#0550ae" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5">&lt;leader&gt;h  ·  /enhance</text>
+
+    <text x="66" y="269" fill="#57606a" font-size="12.5">Dialog starts with the last saved</text>
+    <text x="66" y="287" fill="#57606a" font-size="12.5">non-empty draft.</text>
+    <text x="66" y="313" fill="#57606a" font-size="12.5">An empty draft shows a warning</text>
+    <text x="66" y="331" fill="#57606a" font-size="12.5">and does nothing.</text>
+    <text x="66" y="357" fill="#57606a" font-size="12.5">Draft is saved before the</text>
+    <text x="66" y="375" fill="#57606a" font-size="12.5">rewrite so it can be retried.</text>
+
+    <!-- Context -->
+    <rect x="333.5" y="110.5" width="248" height="336" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="351" y="147" fill="#1f2328" font-size="19" font-weight="700">Context</text>
+    <text x="564" y="146" text-anchor="end" fill="#57606a" font-size="12">optional</text>
+    <line x1="351" y1="163" x2="564" y2="163" stroke="#d8dee4"/>
+
+    <text x="351" y="187" fill="#1f2328" font-size="13" font-weight="600">Session</text>
+    <text x="351" y="207" fill="#57606a" font-size="12.5">Recent messages, session diff,</text>
+    <text x="351" y="225" fill="#57606a" font-size="12.5">todo list, AGENTS.md</text>
+    <text x="351" y="243" fill="#57606a" font-size="12">bounded to ~4000 tokens</text>
+
+    <line x1="351" y1="261" x2="564" y2="261" stroke="#e1e4e8"/>
+
+    <text x="351" y="283" fill="#1f2328" font-size="13" font-weight="600">Home</text>
+    <text x="351" y="303" fill="#57606a" font-size="12.5">AGENTS.md only</text>
+
+    <line x1="351" y1="321" x2="564" y2="321" stroke="#e1e4e8"/>
+
+    <text x="351" y="343" fill="#1f2328" font-size="13" font-weight="600">Off</text>
+    <text x="351" y="363" fill="#57606a" font-size="12.5">No context is gathered or sent.</text>
+    <text x="351" y="387" fill="#57606a" font-size="12">/enhance-context toggles and</text>
+    <text x="351" y="404" fill="#57606a" font-size="12">persists the setting.</text>
+
+    <!-- Rewrite -->
+    <rect x="618.5" y="110.5" width="248" height="336" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="636" y="147" fill="#1f2328" font-size="19" font-weight="700">Rewrite</text>
+    <line x1="636" y1="163" x2="849" y2="163" stroke="#d8dee4"/>
+
+    <rect x="636" y="179" width="213" height="64" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+    <text x="648" y="202" fill="#0550ae" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12">client.experimental</text>
+    <text x="648" y="221" fill="#0550ae" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12">.generate.text</text>
+
+    <text x="636" y="269" fill="#57606a" font-size="12.5">•  One stateless request</text>
+    <text x="636" y="291" fill="#57606a" font-size="12.5">•  No temporary session</text>
+    <text x="636" y="313" fill="#57606a" font-size="12.5">•  No tools</text>
+    <text x="636" y="335" fill="#57606a" font-size="12.5">•  30-second timeout; Esc cancels</text>
+    <text x="636" y="357" fill="#57606a" font-size="12.5">•  No fallback to another model</text>
+
+    <text x="636" y="387" fill="#9a6700" font-size="12.5">Failure shows an error toast;</text>
+    <text x="636" y="404" fill="#9a6700" font-size="12.5">no review dialog opens.</text>
+
+    <!-- Review -->
+    <rect x="903.5" y="110.5" width="248" height="336" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="921" y="147" fill="#1f2328" font-size="19" font-weight="700">Review</text>
+    <line x1="921" y1="163" x2="1134" y2="163" stroke="#d8dee4"/>
+
+    <text x="921" y="187" fill="#57606a" font-size="12.5">Full rewrite, scrollable</text>
+    <text x="921" y="205" fill="#57606a" font-size="12.5">when long.</text>
+    <text x="921" y="227" fill="#57606a" font-size="12.5">Cancel is selected by default.</text>
+
+    <text x="921" y="261" fill="#1f2328" font-size="13" font-weight="600">Send</text>
+    <text x="921" y="279" fill="#57606a" font-size="12.5">Session only. Posts to the current</text>
+    <text x="921" y="296" fill="#57606a" font-size="12.5">session and starts an agent turn.</text>
+
+    <text x="921" y="320" fill="#1f2328" font-size="13" font-weight="600">Copy</text>
+    <text x="921" y="338" fill="#57606a" font-size="12.5">Clipboard tool or OSC 52 fallback.</text>
+
+    <text x="921" y="362" fill="#1f2328" font-size="13" font-weight="600">Cancel</text>
+    <text x="921" y="380" fill="#57606a" font-size="12.5">Leaves the session untouched.</text>
+
+    <!-- Arrows -->
+    <g stroke="#8c959f" stroke-width="1.5" fill="none">
+      <line x1="304" y1="278" x2="324" y2="278"/>
+      <line x1="589" y1="278" x2="609" y2="278"/>
+      <line x1="874" y1="278" x2="894" y2="278"/>
+    </g>
+    <g fill="#8c959f">
+      <polygon points="326,278 320,274.5 320,281.5"/>
+      <polygon points="611,278 605,274.5 605,281.5"/>
+      <polygon points="896,278 890,274.5 890,281.5"/>
+    </g>
+
+    <line x1="48" y1="466" x2="1152" y2="466" stroke="#d8dee4"/>
+    <text x="600" y="494" text-anchor="middle" fill="#57606a" font-size="13">Nothing is sent to the current session unless you choose Send. Cancel leaves it untouched.</text>
+  </g>
+</svg>
