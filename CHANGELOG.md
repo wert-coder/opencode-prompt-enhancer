@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- Retry once with the same prompt and model when the model returns empty text,
+  sharing the existing 30-second timeout and cancellation. Provider errors,
+  timeouts, cancellations, and invalid responses are not retried.
+
 ### Changed
 
 - Replaced the rewrite instructions with a shorter, priority-ordered prompt

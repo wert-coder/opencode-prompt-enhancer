@@ -6,8 +6,9 @@
  *   <leader>h           open the draft dialog (prefilled with the last draft)
  *   /enhance-context    turn bounded session context on or off
  *
- * The rewrite uses one stateless `generate.text` request (no session, no
- * tools), with a timeout and cancellation when the progress dialog is closed.
+ * The rewrite uses a stateless `generate.text` request (no session, no tools),
+ * retrying once on the same model if the text is empty, with a timeout and
+ * cancellation when the progress dialog is closed.
  * When context is on and a session is open, recent messages, the current
  * session diff, the latest todo list, and AGENTS.md are packed into a labeled
  * block capped at roughly 4000 tokens and sent as information with the draft.

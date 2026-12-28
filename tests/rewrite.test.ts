@@ -234,25 +234,94 @@ describe("rewriteDraft", () => {
     expect(outcome).toEqual({ ok: false, kind: "error", message: "Rewrite failed: network down" })
   })
 
-  test("rejects empty or invalid responses without throwing", async () => {
-    const empty = await rewriteDraft({
+  test("retries an empty response once on the same prompt and model", async () => {
+    const calls: Array<RewriteGenerateInput> = []
+    const context = "### Recent messages\nUser:\nhello"
+    const model = { providerID: "test", id: "free", variant: "fast" }
+    const outcome = await rewriteDraft({
       draft: "hello",
-      generate: async () => ({ text: "  \n\t " }),
+      context,
+      model,
+      generate: async (input) => {
+        calls.push(input)
+        return calls.length === 1 ? { text: " \n\t " } : { text: "  Hello there  " }
+      },
     })
-    expect(empty).toEqual({
+    expect(outcome).toEqual({ ok: true, text: "Hello there" })
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toEqual({ prompt: buildRewritePrompt("hello", context), model })
+    expect(calls[1]).toEqual(calls[0])
+  })
+
+  test("gives up after the empty-response retry is also empty", async () => {
+    const models: Array<RewriteGenerateInput["model"]> = []
+    const outcome = await rewriteDraft({
+      draft: "hello",
+      model: { providerID: "test", id: "free" },
+      generate: async (input) => {
+        models.push(input.model)
+        return { text: "  \n\t " }
+      },
+    })
+    expect(outcome).toEqual({
       ok: false,
       kind: "error",
       message: "Rewrite failed: the model returned an empty rewrite.",
     })
+    expect(models).toEqual([
+      { providerID: "test", id: "free" },
+      { providerID: "test", id: "free" },
+    ])
+  })
+
+  test("rejects invalid responses without retrying", async () => {
+    let calls = 0
     const invalid = await rewriteDraft({
       draft: "hello",
-      generate: async () => ({ text: undefined as unknown as string }),
+      generate: async () => {
+        calls++
+        return { text: undefined as unknown as string }
+      },
     })
     expect(invalid).toEqual({
       ok: false,
       kind: "error",
       message: "Rewrite failed: the model returned an invalid response.",
     })
+    expect(calls).toBe(1)
+  })
+
+  test("times out during the empty-response retry and aborts its signal", async () => {
+    let calls = 0
+    let signal: AbortSignal | undefined
+    const outcome = await rewriteDraft({
+      draft: "hello",
+      timeoutMs: 40,
+      generate: (_input, options) => {
+        calls++
+        signal = options?.signal
+        return calls === 1 ? Promise.resolve({ text: "" }) : new Promise(() => {})
+      },
+    })
+    expect(outcome).toEqual({ ok: false, kind: "timeout", message: "Rewrite timed out after 0.04s." })
+    expect(calls).toBe(2)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  test("does not start the retry after cancellation", async () => {
+    const external = new AbortController()
+    let calls = 0
+    const outcome = await rewriteDraft({
+      draft: "hello",
+      signal: external.signal,
+      generate: async () => {
+        calls++
+        external.abort()
+        return { text: "" }
+      },
+    })
+    expect(outcome).toEqual({ ok: false, kind: "cancelled", message: "Rewrite cancelled." })
+    expect(calls).toBe(1)
   })
 
   test("times out and aborts a request that never resolves", async () => {
