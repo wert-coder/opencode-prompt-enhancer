@@ -29,15 +29,16 @@ it to the clipboard.
 
 ## How it works
 
-![Rewrite flow: draft, optional context, one model call, and review before Send, Copy, or Cancel](assets/workflow-diagram.svg)
+![Rewrite flow: draft, optional context, same-model retry on empty response, and review before Send, Copy, or Cancel](assets/workflow-diagram.svg)
 
 Start with a draft: press `<leader>h`, run `/enhance`, or pass it directly as
 `/enhance <draft>`. The plugin optionally gathers a bounded amount of context,
-then makes one stateless request through `client.experimental.generate.text`
-with no temporary session and no tools. The result appears in a scrollable
-review dialog with `Send`, `Copy`, and `Cancel`. `Cancel` is selected by
-default, and the home screen offers only `Copy` and `Cancel`. A failed call
-shows a toast and is never retried with a different model.
+then calls `client.experimental.generate.text` with no temporary session and no
+tools. If the response text is empty, it retries once on the same prompt and
+model. The result appears in a scrollable review dialog with `Send`, `Copy`,
+and `Cancel`. `Cancel` is selected by default, and the home screen offers only
+`Copy` and `Cancel`. A failed call shows a toast and is never retried with a
+different model.
 
 ## Requirements
 
@@ -98,10 +99,12 @@ used. The line starts with `Model:` and combines the display name with the
 `Model: server default`. Press Esc, or otherwise close the dialog, to cancel.
 The model request times out after 30 seconds.
 
-If the call fails (for example, an unknown model, provider error, timeout, or
-an empty or invalid response), the error appears in a toast and no review
-dialog opens. The plugin never falls back to another model or retries with a
-different one, and model selection is left unchanged.
+If the model returns empty text, the plugin retries once with the same prompt
+and model within the same 30-second timeout. If the retry is also empty, the
+error appears in a toast and no review dialog opens. The same behavior applies
+to other failures (for example, an unknown model, provider error, timeout, or
+invalid response). The plugin never falls back to another model or retries
+with a different one, and model selection is left unchanged.
 
 On success, the `Enhancer · review` dialog shows the full rewrite. Long text
 scrolls with Up/Down, PageUp/PageDown, Home, and End. `Cancel` is selected by
@@ -213,8 +216,9 @@ existing keys in `cli.json` and add only the matching `plugins` entry.
 
 ### Request format
 
-Each rewrite makes one stateless request through
+Each rewrite makes a stateless request through
 `client.experimental.generate.text`, with no temporary session and no tools.
+If the response is empty, the same request is retried once on the same model.
 The prompt contains the rewrite instructions, an optional `## Context` section
 when context is enabled and at least one source has content, and the draft
 under `## Draft`.
@@ -339,8 +343,9 @@ tested, and the checklist in GitHub issue #5 is complete:
   It is shared across sessions, reflects the most recent enhance attempt, and
   is not persisted across TUI restarts or plugin reloads.
 - The context toggle applies to later rewrites, not one already in progress.
-- Rewrite quality depends on the selected model. Empty or invalid responses are
-  errors and are not shown in the review dialog.
+- Rewrite quality depends on the selected model. An empty response is retried
+  once on the same model; if it is still empty or invalid, it is an error and
+  is not shown in the review dialog.
 - OpenCode `v2.3.2` exposes no public TUI API to read or replace the composer
   text. The plugin cannot rewrite the input box in place and has no undo
   command.
@@ -364,8 +369,9 @@ tested, and the checklist in GitHub issue #5 is complete:
 - **Footer status is missing.** The enhancer status is contributed only to
   session prompts (`prompt.footer.status`), not the home screen. On a session,
   check that the plugin loaded without errors and restart OpenCode if needed.
-- **A rewrite fails or times out.** The error toast shows the provider message,
-  and on a session the footer shows `✨ failed` until the next rewrite starts.
+- **A rewrite fails or times out.** An empty response is retried once on the
+  same model before failing. The error toast shows the provider message, and on
+  a session the footer shows `✨ failed` until the next rewrite starts.
   Check that the selected model exists and its provider is configured in
   OpenCode, or check `options.model` in `cli.json` if you set a fixed rewrite
   model. The request times out after 30 seconds; press Esc to cancel early.
@@ -416,7 +422,7 @@ workflow in `.github/workflows/ci.yml` runs `bun install --frozen-lockfile`,
 | `plugin/rewrite-progress-dialog.tsx` | Progress dialog while the rewrite runs. |
 | `plugin/footer-status.tsx` | Prompt footer status UI. |
 | `plugin/status.ts` | Status labels/tones and context-toggle helpers. |
-| `plugin/rewrite.ts` | Model resolution, rewrite instructions/prompt, timeout/cancel/error handling, and the busy guard. |
+| `plugin/rewrite.ts` | Model resolution, rewrite instructions/prompt, empty-response retry, timeout/cancel/error handling, and the busy guard. |
 | `plugin/context.ts` | Session context gathering, formatting, token budget, and `AGENTS.md` discovery. |
 | `plugin/clipboard.ts` | System clipboard tools and OSC 52 fallback. |
 | `plugin/send.ts` | Send-and-refresh helper for the current session. |

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="220" viewBox="0 0 1200 220" role="img" aria-labelledby="title desc">
   <title id="title">OpenCode Prompt Enhancer</title>
-  <desc id="desc">Rough draft in, precise task brief out. Optional bounded context, one stateless model call, review before Send or Copy.</desc>
+  <desc id="desc">Rough draft in, precise task brief out. Optional bounded context, same-model retry on empty text, review before Send or Copy.</desc>
 
   <g font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
     <rect x="0.5" y="0.5" width="1199" height="219" rx="10" fill="#ffffff" stroke="#d0d7de"/>
@@ -10,7 +10,7 @@
     <text x="74" y="45" fill="#57606a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" font-weight="600" letter-spacing="1.1">OPENCODE PROMPT ENHANCER · V2 TUI PLUGIN</text>
 
     <text x="56" y="104" fill="#1f2328" font-size="38" font-weight="700" letter-spacing="-0.6">Turn rough prompts into precise task briefs.</text>
-    <text x="56" y="140" fill="#57606a" font-size="17">Optional context, one model call, and review before Send or Copy.</text>
+    <text x="56" y="140" fill="#57606a" font-size="17">Optional context, same-model retry on empty text, and review before Send or Copy.</text>
 
     <line x1="56" y1="168" x2="1144" y2="168" stroke="#d8dee4"/>
 

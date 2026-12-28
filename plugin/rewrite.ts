@@ -1,12 +1,13 @@
 /**
- * Model rewrite logic: model selection, prompt construction, timeout,
- * cancellation, error normalization, and the in-flight guard. Pure TypeScript
- * with injected generation, so it can be tested offline.
+ * Model rewrite logic: model selection, prompt construction, one empty-response
+ * retry, timeout, cancellation, error normalization, and the in-flight guard.
+ * Pure TypeScript with injected generation, so it can be tested offline.
  */
 
 import { shortError } from "./errors"
 
 export const REWRITE_TIMEOUT_MS = 30_000
+const EMPTY_RESPONSE_RETRIES = 1
 
 export type RewriteModel = {
   readonly providerID: string
@@ -179,8 +180,10 @@ function formatSeconds(ms: number): string {
 }
 
 /**
- * Run one rewrite request with a timeout and optional cancellation signal.
- * Never throws: every failure becomes a user-facing outcome.
+ * Run a rewrite request with a timeout and optional cancellation signal.
+ * An empty response is retried once on the same prompt and model; both
+ * attempts share the timeout and cancellation. Never throws: every failure
+ * becomes a user-facing outcome.
  */
 export async function rewriteDraft(input: RewriteDraftInput): Promise<RewriteOutcome> {
   if (input.signal?.aborted) {
@@ -212,20 +215,28 @@ export async function rewriteDraft(input: RewriteDraftInput): Promise<RewriteOut
   try {
     const prompt = buildRewritePrompt(input.draft, input.context)
     const request: RewriteGenerateInput = input.model ? { prompt, model: input.model } : { prompt }
-    const response = await Promise.race([
-      input.generate(request, { signal: controller.signal }),
-      timeoutPromise,
-      cancelPromise,
-    ])
-    const rawText: unknown = response?.text
-    if (typeof rawText !== "string") {
-      return { ok: false, kind: "error", message: "Rewrite failed: the model returned an invalid response." }
+    for (let attempt = 0; attempt <= EMPTY_RESPONSE_RETRIES; attempt++) {
+      if (abortKind === "cancelled") {
+        return { ok: false, kind: "cancelled", message: "Rewrite cancelled." }
+      }
+      if (abortKind === "timeout") {
+        return { ok: false, kind: "timeout", message: `Rewrite timed out after ${formatSeconds(timeoutMs)}.` }
+      }
+      const response = await Promise.race([
+        input.generate(request, { signal: controller.signal }),
+        timeoutPromise,
+        cancelPromise,
+      ])
+      const rawText: unknown = response?.text
+      if (typeof rawText !== "string") {
+        return { ok: false, kind: "error", message: "Rewrite failed: the model returned an invalid response." }
+      }
+      const text = rawText.trim()
+      if (text !== "") {
+        return { ok: true, text }
+      }
     }
-    const text = rawText.trim()
-    if (text === "") {
-      return { ok: false, kind: "error", message: "Rewrite failed: the model returned an empty rewrite." }
-    }
-    return { ok: true, text }
+    return { ok: false, kind: "error", message: "Rewrite failed: the model returned an empty rewrite." }
   } catch (error) {
     if (abortKind === "cancelled") {
       return { ok: false, kind: "cancelled", message: "Rewrite cancelled." }
