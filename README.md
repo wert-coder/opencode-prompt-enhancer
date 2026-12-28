@@ -24,6 +24,8 @@ it to the clipboard.
 - [Limitations](#limitations)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## How it works
 
@@ -51,10 +53,11 @@ shows a toast and is never retried with a different model.
 
 ## Install
 
-The plugin lives in the `plugin/` directory of this repository. Symlink it into
-OpenCode's global plugin directory:
+Clone this repository, then symlink the `plugin/` directory into OpenCode's
+global plugin directory:
 
 ```sh
+git clone https://github.com/wert-coder/opencode-prompt-enhancer.git
 ln -s /path/to/opencode-prompt-enhancer/plugin ~/.config/opencode/plugins/enhancer
 ```
 
@@ -429,4 +432,17 @@ workflow in `.github/workflows/ci.yml` runs `bun install --frozen-lockfile`,
 | `plugin/errors.ts` | Short user-facing error messages. |
 | `tests/` | Offline tests for pure logic, including rewrite resolution, prompt rules, timeout, cancellation, errors, busy guard, context assembly and budget, `AGENTS.md` discovery, footer status labels, context-toggle defaults, draft and review actions, clipboard selection, and send handling. |
 | `assets/` | Static SVG banner and workflow diagram used in this README. |
-| `.github/workflows/ci.yml` | Type check and tests. |
+| `CONTRIBUTING.md` | Development setup, testing expectations, and contribution guidelines. |
+| `SECURITY.md` | Private vulnerability reporting and security scope. |
+| `LICENSE` | MIT license. |
+| `.github/` | CI workflow, issue forms, and pull request template. |
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for development setup, checks, and testing expectations. Report security issues
+privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

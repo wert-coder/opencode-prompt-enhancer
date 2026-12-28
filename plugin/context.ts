@@ -1,8 +1,7 @@
 /**
- * Step 3 session context: recent messages, session diff, todo list, and
- * AGENTS.md, packed into a bounded reference block. Context is data only: the
- * rewriter prompt tells the model to treat it as information, not
- * instructions.
+ * Session context: recent messages, session diff, todo list, and AGENTS.md,
+ * packed into a bounded reference block. Context is data only: the rewriter
+ * prompt tells the model to treat it as information, not instructions.
  *
  * Pure assembly helpers are testable offline; client and filesystem reads are
  * injected or isolated at the edges.
