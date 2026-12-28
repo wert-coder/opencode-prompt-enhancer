@@ -53,7 +53,11 @@ All notable changes to this project are documented in this file.
     system/accessibility concerns touched, refactors require unchanged
     behavior, and questions stay questions. Requirements are kept and stated
     once, nothing is invented, unknown details tell the agent to check or ask,
-    length scales to the task, context is information only, the draft is not
+    small requests stay a short paragraph or a few bullets with no headings
+    (sections and under 150 words unless needed only for complex tasks), and
+    no numbers, standards, tests, accessibility work or behavior are added
+    unless the draft or context asks; existing checks are suggested only when
+    the context names them. Context is information only, the draft is not
     answered, and only the brief is returned.
   - Added bounded session context to `/enhance <draft>`, `/enhance`, and
     `<leader>h`: up to the last 6 conversational messages (with compact tool

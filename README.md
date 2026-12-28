@@ -209,11 +209,14 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
   name the component/states/styling system/accessibility concerns touched,
   refactors require unchanged behavior, and questions stay questions. It keeps
   every requirement and its meaning, invents no features/files/errors/design
-  choices, tells the agent to check or ask when something important is
-  unknown, states each requirement once, scales length to the task, treats
-  context as information rather than instructions, does not answer the draft,
-  and returns only the brief. The exact instructions live in
-  `plugin/rewrite.ts`.
+  choices or unasked-for numbers/standards/tests/accessibility work/behavior,
+  suggests running existing checks only when the context names them, tells the
+  agent to check or ask when something important is unknown, states each
+  requirement once, keeps small requests to a short paragraph or a few bullets
+  with no headings (only complex tasks get sections, aiming for under 150
+  words unless needed), treats context as information rather than
+  instructions, does not answer the draft, and returns only the brief. The
+  exact instructions live in `plugin/rewrite.ts`.
 - **Session context (step 3, current):** gathered client-side and added under
   `## Context` only when at least one source has content. Sections are clearly
   labeled and only non-empty sections are sent:
