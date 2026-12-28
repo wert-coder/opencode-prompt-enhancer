@@ -59,12 +59,13 @@ explicit confirmation.
   invents nothing, tells the agent to check or ask when something important is
   unknown, states each requirement once, treats context as information rather
   than instructions, and returns only the brief.
-- **Bounded session context.** On a session, the plugin gathers the last 6
-  conversational messages, the current session diff, the latest todo list from
-  `todowrite` (when used), and `AGENTS.md` from the global OpenCode config
-  directory and project ancestors. Sections are clearly labeled, capped at
-  roughly 4000 tokens, and treated as information, not instructions. Failed
+- **Bounded session context (when enabled).** On a session, the plugin gathers
+  the last 6 conversational messages, the current session diff, the latest todo
+  list from `todowrite` (when used), and `AGENTS.md` from the global OpenCode
+  config directory and project ancestors. Sections are clearly labeled, capped
+  at roughly 4000 tokens, and treated as information, not instructions. Failed
   sources are omitted; on the home screen only `AGENTS.md` is available.
+  `/enhance-context` turns all context off or on.
 - If the selected model fails, the error is shown and no other model is tried.
 - **One request at a time.** Triggering `/enhance` or `<leader>h` while the
   draft dialog, rewrite request, or review dialog is already active shows an
@@ -122,14 +123,17 @@ Notes:
   autocomplete, selecting `/enhance` from the list only inserts `/enhance `;
   press Enter once to accept it and Enter again to run it with no argument.
 - `/enhance-context` toggles session context on or off and shows a toast. The
-  setting is saved with the last draft and persists across restarts. When off,
-  no recent messages, diff, todo list, or `AGENTS.md` are gathered or sent,
-  and the prompt footer shows `· context off`.
-- The prompt footer shows the enhancer status: `✨ ready`, `✨ rewriting…`
-  while context is gathered and the model call is in flight, or `✨ failed`
-  after a failed rewrite attempt (it returns to `✨ ready` when the next
-  rewrite starts or after a cancellation). The status is shown on session
-  prompts (`prompt.footer.status`); the home screen has no prompt footer.
+  setting is saved in the plugin's persistent state and persists across
+  restarts. When off, no context is gathered or sent on either a session or
+  the home screen (including `AGENTS.md`), and the session prompt footer shows
+  `· context off`.
+- The session prompt footer (`prompt.footer.status`) shows the enhancer
+  status: `✨ ready`, `✨ rewriting…` while context is gathered and the model
+  call is in flight, or `✨ failed` after a failed attempt (including an
+  invalid model option, timeout, or error). It returns to `✨ ready` after a
+  successful rewrite or cancellation; starting a rewrite changes it to
+  `✨ rewriting…`. When context is off, `· context off` is appended. The
+  status is not shown on the home screen.
 - The draft dialog is prefilled with your last saved draft. Submitting an empty
   draft shows a warning and does nothing.
 - While the rewrite is in flight, a modal `Enhancer · rewriting` dialog is
@@ -138,10 +142,12 @@ Notes:
   neither `options.model` nor a current prompt model is available. Press Esc
   (or otherwise close the dialog) to cancel the request. The model request
   times out after 30 seconds.
-- When a session is open, the rewrite includes bounded session context (see
-  [What data is sent to the model](#what-data-is-sent-to-the-model)); on the
-  home screen only `AGENTS.md` is included. Context gathering is best-effort:
-  a source that cannot be read is left out rather than failing the rewrite.
+- When context is on and a session is open, the rewrite includes bounded
+  session context (see
+  [What data is sent to the model](#what-data-is-sent-to-the-model)); when
+  context is on at the home screen, only `AGENTS.md` is included. Context
+  gathering is best-effort: a source that cannot be read is left out rather
+  than failing the rewrite.
 - If the model call fails (for example an unknown model, provider error, or
   empty response), the error is shown in a toast and no review dialog opens.
   The plugin never falls back to another model; model selection is left
@@ -234,8 +240,8 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
   exact instructions live in `plugin/rewrite.ts`.
 - **Session context:** gathered client-side when context is enabled and added
   under `## Context` only when at least one source has content. It is omitted
-  entirely after `/enhance-context` turns context off. Sections are clearly
-  labeled and only non-empty sections are sent:
+  entirely on session and home routes after `/enhance-context` turns context
+  off. Sections are clearly labeled and only non-empty sections are sent:
   - `### Recent messages` — up to the last 6 user/assistant conversational
     messages from `client.session.context`. User text, assistant text, and
     compact summaries of tool calls are included. Tool inputs are truncated;
@@ -278,17 +284,20 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 - Session context is best-effort and approximate: the 4000-token budget uses a
   4-characters-per-token estimate and failed context reads are silently
   omitted. `/enhance-context` suppresses all context sources, including
-  `AGENTS.md`, and the footer shows `· context off` while it is disabled.
+  `AGENTS.md`, on both session and home routes, and the session footer appends
+  `· context off` while it is disabled. The toggle applies to later rewrites,
+  not one already in progress.
 - Footer status is shown only in the session prompt footer
-  (`prompt.footer.status`), not on the home screen. The status is shared across
-  the TUI and reflects the most recent enhance attempt.
+  (`prompt.footer.status`), not on the home screen. It is shared across
+  sessions in the TUI, reflects the most recent enhance attempt, and resets to
+  `✨ ready` when the TUI restarts or the plugin reloads (it is not persisted).
 - Context is limited to the last 6 conversational messages, the current
   `session.diff`, the latest completed `todowrite` list, and global/project
   `AGENTS.md`; earlier history, full tool outputs, and `CLAUDE.md` are not
   included. The todo list section only appears if the experimental todo tool
   was used in the session.
 - On the home screen there is no session history, diff, or todo list; only
-  `AGENTS.md` is available.
+  `AGENTS.md` is available (when context is on).
 - The model request timeout is fixed at 30 seconds; context gathering happens
   first (cancellable with Esc) and is not counted toward that timeout.
 - Rewrite quality depends on the selected model. Empty or invalid responses
@@ -300,22 +309,29 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 - On Linux, `Copy` needs one of the system clipboard tools or terminal OSC 52
   support; over SSH it always relies on OSC 52. When both system copy and OSC
   52 fail, the dialog keeps the text visible so it can be selected manually.
-- Only plugin logic (including rewrite handling, context assembly and
-  trimming, `AGENTS.md` discovery, clipboard helper selection, and send
-  handling) is covered by automated tests. Interactive TUI behavior is
-  verified manually against OpenCode `v2.3.2`.
+- Automated tests cover only the pure plugin logic (rewrite handling, model
+  resolution, prompt rules, timeout/cancellation/error handling, busy guard,
+  context assembly/budget/`AGENTS.md` discovery, draft/review actions, clipboard
+  helper selection, send handling, status labels, and context-toggle defaults).
+  Interactive TUI behavior is not covered by those tests and needs manual
+  verification in OpenCode `v2.3.2`.
 
 ## Troubleshooting
 
 - **Plugin not listed:** confirm
   `~/.config/opencode/plugins/enhancer/tui.tsx` exists through the symlink,
   check `/plugins` in OpenCode for load errors, then restart OpenCode.
-- **`/enhance` does not appear:** make sure the symlink points at the
-  repository's `plugin/` folder and that the plugin loaded without errors.
+- **`/enhance` or `/enhance-context` does not appear:** make sure the symlink
+  points at the repository's `plugin/` folder and that the plugin loaded
+  without errors.
 - **`/enhance` with no argument does nothing after selecting it from
   autocomplete:** the first Enter only accepts the command; press Enter again
   to run it.
-- **Rewrite fails or times out:** the error toast shows the provider message.
+- **Footer status is missing:** the enhancer status is only added to session
+  prompts (`prompt.footer.status`), not the home screen. On a session, confirm
+  the plugin loaded without errors and restart OpenCode if needed.
+- **Rewrite fails or times out:** the error toast shows the provider message
+  and the session footer shows `✨ failed` until the next rewrite starts.
   Check that the selected model exists and its provider is configured in
   OpenCode. For a fixed rewrite model, check `options.model` in `cli.json`.
   The model request times out after 30 seconds; press Esc to cancel a request
@@ -329,12 +345,14 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
   `WAYLAND_DISPLAY`/`DISPLAY` is set. Over SSH, the copy uses OSC 52, so your
   terminal or multiplexer must support it (for tmux, for example,
   `set -g set-clipboard on`); otherwise select the still-visible text manually.
-- **Context is missing or incomplete:** context is best-effort and only
-  available on a session route for messages, diff, and todos (the home screen
-  only reads `AGENTS.md`). Check that the session has prior messages, that the
-  todo tool was used for a todo section, and that `AGENTS.md` exists in the
-  global config directory or a project ancestor. The budget drops older
-  content first, and failed reads are silently omitted.
+- **Context is missing or incomplete:** check that `/enhance-context` did not
+  turn context off — the session footer appends `· context off` when disabled.
+  Context is best-effort and only available on a session route for messages,
+  diff, and todos (the home screen only reads `AGENTS.md`). Check that the
+  session has prior messages, that the todo tool was used for a todo section,
+  and that `AGENTS.md` exists in the global config directory or a project
+  ancestor. The budget drops older content first, and failed reads are
+  silently omitted.
 - **`Send` is missing from the review dialog:** the home screen has no open
   session, so only `Copy` and `Cancel` are offered there. Open or start a
   session and run `/enhance` or `<leader>h` from it.
