@@ -20,7 +20,7 @@
     <rect x="0.5" y="0.5" width="1199" height="519" rx="23.5" fill="none" stroke="#1e293b"/>
 
     <text x="36" y="42" fill="#f8fafc" font-size="22" font-weight="700">How a rewrite flows</text>
-    <text x="36" y="66" fill="#94a3b8" font-size="13.5">Optional bounded context, one stateless rewrite, review before delivery</text>
+    <text x="36" y="66" fill="#94a3b8" font-size="13.5">Optional context, one model call, and review before Send or Copy</text>
 
     <!-- Stage 1: Draft -->
     <rect x="36" y="92" width="252" height="330" rx="16" fill="#111827" stroke="#334155"/>
@@ -32,12 +32,12 @@
     <text x="60" y="198" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">/enhance &lt;draft&gt;</text>
     <text x="60" y="222" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">&lt;leader&gt;h  ·  /enhance</text>
 
-    <text x="60" y="256" fill="#94a3b8" font-size="12.5">Draft dialog prefilled with</text>
-    <text x="60" y="275" fill="#94a3b8" font-size="12.5">last saved non-empty draft.</text>
-    <text x="60" y="303" fill="#94a3b8" font-size="12.5">Empty draft warns and</text>
+    <text x="60" y="256" fill="#94a3b8" font-size="12.5">Dialog starts with the last</text>
+    <text x="60" y="275" fill="#94a3b8" font-size="12.5">saved non-empty draft.</text>
+    <text x="60" y="303" fill="#94a3b8" font-size="12.5">An empty draft warns and</text>
     <text x="60" y="322" fill="#94a3b8" font-size="12.5">does nothing.</text>
-    <text x="60" y="350" fill="#94a3b8" font-size="12.5">Saved before rewrite starts</text>
-    <text x="60" y="369" fill="#94a3b8" font-size="12.5">so it can be retried.</text>
+    <text x="60" y="350" fill="#94a3b8" font-size="12.5">Draft is saved before the</text>
+    <text x="60" y="369" fill="#94a3b8" font-size="12.5">rewrite so it can be retried.</text>
 
     <!-- Stage 2: Context -->
     <rect x="328" y="92" width="252" height="330" rx="16" fill="#111827" stroke="#334155"/>
@@ -82,7 +82,7 @@
     <circle cx="649" cy="352" r="2" fill="#fbbf24"/>
     <text x="660" y="356" fill="#cbd5e1" font-size="12.5">No model fallback</text>
 
-    <text x="644" y="392" fill="#fde68a" font-size="12.5">Failure → error toast, no review</text>
+    <text x="644" y="392" fill="#fde68a" font-size="12.5">Failure: error toast, no review</text>
 
     <!-- Stage 4: Review -->
     <rect x="912" y="92" width="252" height="330" rx="16" fill="#111827" stroke="#334155"/>
@@ -92,7 +92,7 @@
     <line x1="936" y1="170" x2="1140" y2="170" stroke="#1e293b"/>
 
     <text x="936" y="196" fill="#e2e8f0" font-size="13" font-weight="600">Full scrollable preview</text>
-    <text x="936" y="220" fill="#cbd5e1" font-size="12.5">Cancel selected by default</text>
+    <text x="936" y="220" fill="#cbd5e1" font-size="12.5">Cancel is selected by default</text>
 
     <rect x="936" y="238" width="56" height="30" rx="8" fill="#0f172a" stroke="#334155"/>
     <text x="964" y="257" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Send</text>
@@ -104,7 +104,7 @@
     <text x="936" y="296" fill="#cbd5e1" font-size="12.5">Send: session only</text>
     <text x="936" y="319" fill="#cbd5e1" font-size="12.5">Copy: clipboard or OSC 52</text>
     <text x="936" y="342" fill="#cbd5e1" font-size="12.5">Home: Copy / Cancel only</text>
-    <text x="936" y="384" fill="#6ee7b7" font-size="12.5" font-weight="600">Delivered only after review.</text>
+    <text x="936" y="384" fill="#6ee7b7" font-size="12.5" font-weight="600">Send starts an agent turn.</text>
 
     <!-- Connectors -->
     <line x1="296" y1="257" x2="320" y2="257" stroke="#475569" stroke-width="2"/>
@@ -116,6 +116,6 @@
 
     <!-- Summary strip -->
     <rect x="36" y="444" width="1128" height="48" rx="12" fill="#0f172a" stroke="#1e293b"/>
-    <text x="600" y="473" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Review first  ·  Send is session-only  ·  Copy uses the platform clipboard with OSC 52 fallback  ·  Cancel leaves the session untouched</text>
+    <text x="600" y="473" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Send posts to the current session  ·  Copy uses the clipboard tool or OSC 52  ·  Cancel leaves the session untouched</text>
   </g>
 </svg>
