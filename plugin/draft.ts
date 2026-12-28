@@ -24,14 +24,6 @@ export function draftFromArgument(input: string | undefined): string | undefined
 }
 
 /**
- * Step 1 placeholder rewriter: uppercase the draft.
- * Replaced by the model call in step 2.
- */
-export function toCapitals(draft: string): string {
-  return draft.toUpperCase()
-}
-
-/**
  * Actions offered in the review dialog.
  * The home screen has no current session, so it cannot send.
  */

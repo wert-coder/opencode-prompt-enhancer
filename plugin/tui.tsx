@@ -1,19 +1,32 @@
 /**
- * Enhancer — OpenCode 2.3.2 TUI plugin (step 1: capitals spike).
+ * Enhancer — OpenCode 2.3.2 TUI plugin (step 3: bounded session context).
  *
- *   /enhance <draft>  rewrite the argument and open the review dialog
+ *   /enhance <draft>  rewrite the argument with the model and review it
  *   /enhance          open the draft dialog (prefilled with the last draft)
  *   <leader>h         open the draft dialog (prefilled with the last draft)
  *
- * Step 1 uses an uppercase placeholder instead of a model call. The review
+ * The rewrite uses one stateless `generate.text` request (no session, no
+ * tools), with a timeout and cancellation when the progress dialog is closed.
+ * When a session is open, recent messages, the current session diff, the
+ * latest todo list, and AGENTS.md are packed into a labeled block capped at
+ * roughly 4000 tokens and sent as information with the draft. The review
  * dialog offers Send / Copy / Cancel (Copy / Cancel on the home screen) and
  * never sends without confirmation.
  */
 
 import { Plugin } from "@opencode/plugin/tui"
 import { ApprovalDialog } from "./approval-dialog"
-import { draftFromArgument, toCapitals } from "./draft"
+import { collectSessionContext, loadLocalAgentsFiles } from "./context"
+import { draftFromArgument } from "./draft"
 import { shortError } from "./errors"
+import {
+  createRunGuard,
+  formatRewriteModelLabel,
+  resolveRewriteModel,
+  rewriteDraft,
+  type RewriteModel,
+} from "./rewrite"
+import { RewriteProgressDialog } from "./rewrite-progress-dialog"
 
 type EnhancerState = {
   lastDraft: string
@@ -25,6 +38,7 @@ export default Plugin.define({
     const [state, update] = context.storage.store<EnhancerState>("state", {
       initial: { lastDraft: "" },
     })
+    const guard = createRunGuard()
 
     async function rememberDraft(draft: string) {
       try {
@@ -40,9 +54,36 @@ export default Plugin.define({
       }
     }
 
-    function showReview(text: string) {
-      const route = context.ui.router.current()
-      const sessionID = route.type === "session" ? route.sessionID : undefined
+    function modelLabel(model: RewriteModel | undefined) {
+      if (!model) return formatRewriteModelLabel(model)
+      const info = context.data.location.model
+        .list(context.location)
+        ?.find((item) => item.providerID === model.providerID && item.id === model.id)
+      return formatRewriteModelLabel(model, info)
+    }
+
+    function showProgress(controller: AbortController, label: string) {
+      let present = true
+      context.ui.dialog.show(
+        () => <RewriteProgressDialog context={context} modelLabel={label} />,
+        () => {
+          if (!present) return
+          present = false
+          controller.abort()
+        },
+      )
+      context.ui.dialog.set({ size: "medium", centered: true })
+      return {
+        isPresent: () => present,
+        close: () => {
+          if (!present) return
+          present = false
+          context.ui.dialog.clear()
+        },
+      }
+    }
+
+    function showReview(text: string, sessionID: string | undefined) {
       return new Promise<void>((resolve) => {
         let settled = false
         const finish = () => {
@@ -56,6 +97,63 @@ export default Plugin.define({
         )
         context.ui.dialog.set({ size: "large", centered: true })
       })
+    }
+
+    async function gatherContext(sessionID: string | undefined, signal: AbortSignal): Promise<string> {
+      const session = sessionID ? context.data.session.get(sessionID) : undefined
+      const directory = session?.location.directory ?? context.location?.directory
+      return collectSessionContext({
+        sessionID,
+        directory,
+        signal,
+        fetchMessages: (id) => context.client.session.context({ sessionID: id }, { signal }),
+        fetchDiff: (id) => context.client.session.diff({ sessionID: id }, { signal }),
+        loadAgentsFiles: loadLocalAgentsFiles,
+      })
+    }
+
+    async function rewriteAndReview(draft: string) {
+      const route = context.ui.router.current()
+      const sessionID = route.type === "session" ? route.sessionID : undefined
+      const resolution = resolveRewriteModel(context.options, context.ui.model.current())
+      if (!resolution.ok) {
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: resolution.message,
+          variant: "error",
+          duration: 8000,
+        })
+        return
+      }
+      const controller = new AbortController()
+      const progress = showProgress(controller, modelLabel(resolution.model))
+      let sessionContext = ""
+      try {
+        sessionContext = await gatherContext(sessionID, controller.signal)
+      } catch {
+        sessionContext = ""
+      }
+      if (!progress.isPresent()) return
+      const outcome = await rewriteDraft({
+        draft,
+        context: sessionContext,
+        model: resolution.model,
+        signal: controller.signal,
+        generate: (input, options) => context.client.experimental.generate.text(input, options),
+      })
+      if (!progress.isPresent()) return
+      progress.close()
+      if (!outcome.ok) {
+        if (outcome.kind === "cancelled") return
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: outcome.message,
+          variant: "error",
+          duration: 8000,
+        })
+        return
+      }
+      await showReview(outcome.text, sessionID)
     }
 
     async function openDraftPrompt() {
@@ -77,10 +175,19 @@ export default Plugin.define({
         return
       }
       await rememberDraft(draft)
-      await showReview(toCapitals(draft))
+      await rewriteAndReview(draft)
     }
 
     async function enhance(input?: string) {
+      const release = guard.tryStart()
+      if (!release) {
+        context.ui.toast.show({
+          title: "Enhancer",
+          message: "Enhancer is already busy — finish or cancel the current dialog first.",
+          variant: "warning",
+        })
+        return
+      }
       try {
         const draft = draftFromArgument(input)
         if (draft === undefined) {
@@ -88,13 +195,16 @@ export default Plugin.define({
           return
         }
         await rememberDraft(draft)
-        await showReview(toCapitals(draft))
+        await rewriteAndReview(draft)
       } catch (error) {
         context.ui.toast.show({
           title: "Enhancer",
           message: `Enhance failed: ${shortError(error)}`,
           variant: "error",
+          duration: 8000,
         })
+      } finally {
+        release()
       }
     }
 

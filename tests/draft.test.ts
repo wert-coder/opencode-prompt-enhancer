@@ -6,7 +6,6 @@ import {
   DEFAULT_ACTION,
   draftFromArgument,
   textViewport,
-  toCapitals,
   wrappedLineCount,
 } from "../plugin/draft"
 
@@ -28,20 +27,6 @@ describe("draftFromArgument", () => {
 
   test("internal whitespace and newlines are preserved", () => {
     expect(draftFromArgument("  first   second\n\nthird  ")).toBe("first   second\n\nthird")
-  })
-})
-
-describe("toCapitals", () => {
-  test("uppercases letters", () => {
-    expect(toCapitals("fix the flaky test")).toBe("FIX THE FLAKY TEST")
-  })
-
-  test("keeps punctuation, digits, and line breaks", () => {
-    expect(toCapitals("add retry (3x)\nplease!")).toBe("ADD RETRY (3X)\nPLEASE!")
-  })
-
-  test("empty text stays empty", () => {
-    expect(toCapitals("")).toBe("")
   })
 })
 

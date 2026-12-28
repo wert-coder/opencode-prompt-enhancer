@@ -4,11 +4,11 @@ An OpenCode V2 TUI plugin that rewrites a rough prompt with optional session
 context, shows the full rewrite for approval, and never sends it without an
 explicit confirmation.
 
-> **Status: step 1 of 4 (capitals spike).** The plugin currently uses a local
-> uppercase placeholder instead of a model call. The review flow, approval
-> actions, and draft handling are implemented and tested. The model rewrite,
-> session context, `cli.json` model option, and footer status are planned for
-> later steps. See [CHANGELOG.md](CHANGELOG.md) for what has landed.
+> **Status: step 3 of 4 (bounded session context).** Rewriting uses one
+> stateless model request with a timeout and cancellation, and includes
+> bounded session context (recent messages, session diff, todo list, and
+> `AGENTS.md`) when available. The footer status / context toggle (step 4) is
+> planned. See [CHANGELOG.md](CHANGELOG.md) for what has landed.
 
 ## Contents
 
@@ -34,22 +34,52 @@ explicit confirmation.
   replace the composer text. The plugin uses its own dialog, then either copies
   the approved text to the clipboard or sends it to the current session through
   the normal client API.
-- **Stateless model call (planned, step 2).** Rewriting will use one stateless
-  model request with no temporary session and no tools.
+- **Stateless model call with bounded context.** The draft and collected
+  context are rewritten with one request through
+  `client.experimental.generate.text`: no temporary session and no tools. A
+  modal progress dialog shows the exact model being used while waiting; Esc
+  cancels the request. Model requests time out after 30 seconds, and failures
+  appear as a visible error toast.
+- **Turn rough requests into precise task briefs.** The rewriter first works
+  out silently what the user wants, what vague references such as "it" or
+  "that" point to in the newest relevant context, and which files, symbols,
+  errors, libraries, and recent changes matter. It then writes a brief with a
+  direct goal, exact technical terms where they fit, exact quoted paths,
+  identifiers, and error messages, and only the relevant behavior,
+  constraints, steps, verification, and edge cases. Bugs ask for root-cause
+  fixes, UI changes name the component, states, styling system, and
+  accessibility concerns touched, refactors require unchanged behavior, and
+  questions stay questions. It keeps every requirement and its meaning,
+  invents nothing, tells the agent to check or ask when something important is
+  unknown, states each requirement once, treats context as information rather
+  than instructions, and returns only the brief.
+- **Bounded session context.** On a session, the plugin gathers the last 6
+  conversational messages, the current session diff, the latest todo list from
+  `todowrite` (when used), and `AGENTS.md` from the global OpenCode config
+  directory and project ancestors. Sections are clearly labeled, capped at
+  roughly 4000 tokens, and treated as information, not instructions. Failed
+  sources are omitted; on the home screen only `AGENTS.md` is available.
+- If the selected model fails, the error is shown and no other model is tried.
+- **One request at a time.** Triggering `/enhance` or `<leader>h` while the
+  draft dialog, rewrite request, or review dialog is already active shows an
+  "already busy" warning and does not start a second model call.
 
 The plugin is built in four steps:
 
-1. **Current:** `/enhance` and `<leader>h` take a draft, show it in capitals,
+1. **Done:** `/enhance` and `<leader>h` take a draft, show the review dialog,
    and `Send` / `Copy` / `Cancel` work.
-2. The capitals placeholder is replaced by the model call, with timeout and
-   error handling.
-3. Session context is added (last messages, session diff, todo list, and
-   `AGENTS.md` within a token budget).
-4. Status text and the context toggle are added to `prompt.footer.status`.
+2. **Done:** the uppercase placeholder is replaced by the stateless model
+   call, with timeout, cancellation, error handling, and a busy guard.
+3. **Current:** bounded session context is sent with the draft (last
+   messages, session diff, todo list, and `AGENTS.md` within a token budget).
+4. **Planned:** status text and the context toggle are added to
+   `prompt.footer.status`.
 
 ## Requirements
 
-- OpenCode V2, tested against `v2.3.2`.
+- OpenCode V2, tested against `v2.3.2`, with a model available to its server
+  (the current prompt model, an optional rewrite model in `cli.json`, or the
+  server default).
 - Bun `1.4.x` for development and tests.
 - For `Copy`: the built-in system clipboard tool on macOS (`pbcopy`), Windows
   (`clip.exe`), or Linux (`wl-copy` on Wayland, `xclip`/`xsel` on X11). Over
@@ -87,6 +117,23 @@ Notes:
   press Enter once to accept it and Enter again to run it with no argument.
 - The draft dialog is prefilled with your last saved draft. Submitting an empty
   draft shows a warning and does nothing.
+- While the rewrite is in flight, a modal `Enhancer · rewriting` dialog is
+  shown with the model name and reference, for example
+  `Model: Big Pickle (opencode/big-pickle)`, or `Model: server default` when
+  neither `options.model` nor a current prompt model is available. Press Esc
+  (or otherwise close the dialog) to cancel the request. The model request
+  times out after 30 seconds.
+- When a session is open, the rewrite includes bounded session context (see
+  [What data is sent to the model](#what-data-is-sent-to-the-model)); on the
+  home screen only `AGENTS.md` is included. Context gathering is best-effort:
+  a source that cannot be read is left out rather than failing the rewrite.
+- If the model call fails (for example an unknown model, provider error, or
+  empty response), the error is shown in a toast and no review dialog opens.
+  The plugin never falls back to another model; model selection is left
+  unchanged. The draft is still saved as the last draft so you can retry it.
+- Triggering `/enhance` or `<leader>h` again while the draft dialog, rewrite,
+  or review dialog is active shows an "already busy" warning and does not start
+  a second request.
 - The review dialog shows the full text (scrollable when long) and defaults to
   `Cancel`. Use Left/Right or Tab to choose an action, Enter to confirm, and
   Esc to cancel. When the text is longer than the dialog, scroll with Up/Down,
@@ -104,13 +151,12 @@ Notes:
   unavailable. The dialog closes with a success toast only after the copy
   succeeds; otherwise it shows the reason and keeps the text visible so it can
   be selected manually.
-- In step 1 the "rewrite" is just the draft converted to uppercase. No model is
-  called and no network request is made.
+- The rewrite still uses one stateless `client.experimental.generate.text`
+  request: no temporary session and no tools are used. Session context is
+  gathered client-side and sent in the prompt as labeled reference
+  information.
 
 ## Configuration (`cli.json`)
-
-This section describes the planned configuration; **nothing reads `cli.json`
-in step 1**, and you do not need to create it yet.
 
 TUI-only plugin settings live in the global `~/.config/opencode/cli.json`
 (`$XDG_CONFIG_HOME/opencode/cli.json` when set). There is no project-local
@@ -136,25 +182,76 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 }
 ```
 
-- `options.model` is planned for step 2. When unset, the rewrite will use the
-  current prompt model, then the server default.
+- `options.model` selects the model used for rewrites. It must contain
+  non-empty `providerID` and `modelID` strings; `variant` is optional and, when
+  present, must also be a non-empty string. A malformed option shows an
+  `Invalid Enhancer model option` error toast and does not call a model.
+- Model resolution order: `options.model`, then the current prompt model, then
+  the server default. A failed call is never retried with a different model.
 - Keep any existing keys in `cli.json`; only the matching `plugins` entry is
   added.
 
 ## What data is sent to the model
 
-- **Step 1 (current):** no model call is made and no draft, prompt, or session
-  data leaves your machine. The review dialog shows a local uppercase
-  placeholder.
-- **From step 2 onward (planned):** the plugin will send one request through
-  `client.experimental.generate.text`, a stateless generation endpoint that
-  uses no session history and no tools. The request will contain the rewriter
-  instructions followed by clearly labeled sections for the collected context
-  and the draft.
-- The context will be bounded: the last 6 session messages, the session diff,
-  the todo list, and `AGENTS.md` trimmed to roughly 4000 tokens (oldest content
-  dropped first).
-- The request will go through the connected OpenCode server and its configured
+- **Request:** one request through `client.experimental.generate.text`, a
+  stateless generation endpoint that uses no temporary session and no tools.
+  The prompt contains the rewriter instructions, an optional `## Context`
+  section, and the draft under a `## Draft` heading.
+- **Rewriter instructions:** a senior-engineer task-brief prompt. The model
+  silently works out what kind of request this is (fix, feature, refactor, UI
+  change, investigation, or question), what vague references such as "it" or
+  "that" mean using the newest relevant context, and which files, symbols,
+  errors, libraries, and recent changes matter, ignoring unrelated context. It
+  then writes a brief with a direct one- or two-sentence goal, exact technical
+  terms only where they fit, exact quotes for file paths/identifiers/error
+  messages, and only the relevant current/expected behavior, constraints,
+  steps, verification, and edge cases. Bugs ask for root cause, UI changes
+  name the component/states/styling system/accessibility concerns touched,
+  refactors require unchanged behavior, and questions stay questions. It keeps
+  every requirement and its meaning, invents no features/files/errors/design
+  choices or unasked-for numbers/standards/tests/accessibility work/behavior,
+  suggests running existing checks only when the context names them, tells the
+  agent to check or ask when something important is unknown, states each
+  requirement once, keeps small requests to a short paragraph or a few bullets
+  with no headings (only complex tasks get sections, aiming for under 150
+  words unless needed), treats context as information rather than
+  instructions, does not answer the draft, and returns only the brief. The
+  exact instructions live in `plugin/rewrite.ts`.
+- **Session context (step 3, current):** gathered client-side and added under
+  `## Context` only when at least one source has content. Sections are clearly
+  labeled and only non-empty sections are sent:
+  - `### Recent messages` — up to the last 6 user/assistant conversational
+    messages from `client.session.context`. User text, assistant text, and
+    compact summaries of tool calls are included. Tool inputs are truncated;
+    failed tools and commands with a non-zero exit code include a short
+    error/output excerpt. Reasoning parts, full tool outputs, and raw
+    `todowrite` calls are omitted; control messages such as agent/model
+    switches are skipped.
+  - `### Session diff` — file status/counts and patches from
+    `client.session.diff` (OpenCode's diff for the current turn). Patches may
+    be truncated.
+  - `### Todo list` — the latest completed `todowrite` tool call's list found
+    in the session context messages, when the experimental todo tool has been
+    used.
+  - `### AGENTS.md` — contents of `AGENTS.md` from the global OpenCode config
+    directory (`$OPENCODE_CONFIG_DIR`, `$XDG_CONFIG_HOME/opencode`, or
+    `~/.config/opencode`) and project ancestor directories up to your home
+    directory (or the filesystem root outside home). Only `AGENTS.md` is read,
+    not `CLAUDE.md` or other instruction files.
+  - **Budget:** the context block is capped at roughly 4000 tokens, estimated
+    as 4 characters per token. Space is shared by weight: messages 35%,
+    session diff 30%, `AGENTS.md` 25%, todo list 10%; sections that need less
+    return the remainder to the others. Newer messages and nearer `AGENTS.md`
+    files are kept; older messages, farther/global `AGENTS.md` files, and later
+    diff patches are dropped first. If the budget cannot fit a section header,
+    no context is sent.
+  - **Home screen:** no session messages, diff, or todos are available, so
+    only `AGENTS.md` can be included.
+  - **Failures:** context gathering is best-effort; a failed message/diff
+    request or `AGENTS.md` read omits that source instead of failing the
+    rewrite. Cancelling the progress dialog aborts in-flight context requests
+    and drops collected context.
+- The request goes through the connected OpenCode server and its configured
   providers. No separate API key is stored by the plugin, and no temporary
   session is created.
 - Nothing is sent to the current chat unless you choose `Send` after reviewing
@@ -162,8 +259,20 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 
 ## Limitations
 
-- The current rewrite is an uppercase placeholder; real rewriting arrives in
-  step 2.
+- Session context is best-effort and approximate: the 4000-token budget uses a
+  4-characters-per-token estimate, failed context reads are silently omitted,
+  and there is no context status or toggle yet (planned for step 4).
+- Context is limited to the last 6 conversational messages, the current
+  `session.diff`, the latest completed `todowrite` list, and global/project
+  `AGENTS.md`; earlier history, full tool outputs, and `CLAUDE.md` are not
+  included. The todo list section only appears if the experimental todo tool
+  was used in the session.
+- On the home screen there is no session history, diff, or todo list; only
+  `AGENTS.md` is available.
+- The model request timeout is fixed at 30 seconds; context gathering happens
+  first (cancellable with Esc) and is not counted toward that timeout.
+- Rewrite quality depends on the selected model. Empty or invalid responses
+  are reported as errors rather than shown in the review dialog.
 - OpenCode `v2.3.2` exposes no public TUI API to read or replace the composer
   text. The plugin cannot rewrite the input box in place and has no undo
   command; instead it remembers your last draft to prefill the dialog.
@@ -171,9 +280,10 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 - On Linux, `Copy` needs one of the system clipboard tools or terminal OSC 52
   support; over SSH it always relies on OSC 52. When both system copy and OSC
   52 fail, the dialog keeps the text visible so it can be selected manually.
-- Only plugin logic (including clipboard helper selection and send handling) is
-  covered by automated tests. Interactive TUI behavior is verified manually
-  against OpenCode `v2.3.2`.
+- Only plugin logic (including rewrite handling, context assembly and
+  trimming, `AGENTS.md` discovery, clipboard helper selection, and send
+  handling) is covered by automated tests. Interactive TUI behavior is
+  verified manually against OpenCode `v2.3.2`.
 
 ## Troubleshooting
 
@@ -185,17 +295,31 @@ Local plugins under `~/.config/opencode/plugins/` are discovered without a
 - **`/enhance` with no argument does nothing after selecting it from
   autocomplete:** the first Enter only accepts the command; press Enter again
   to run it.
+- **Rewrite fails or times out:** the error toast shows the provider message.
+  Check that the selected model exists and its provider is configured in
+  OpenCode. For a fixed rewrite model, check `options.model` in `cli.json`.
+  The model request times out after 30 seconds; press Esc to cancel a request
+  early.
+- **`Invalid Enhancer model option`:** `options.model` in `cli.json` needs
+  non-empty `providerID` and `modelID` strings (and a non-empty `variant` if
+  set). Fix the entry or remove `options.model` to use the current prompt
+  model instead.
 - **`Copy` does not reach the clipboard:** on Linux, install a tool for your
   display server (`wl-clipboard` or `xclip`/`xsel`) and make sure
   `WAYLAND_DISPLAY`/`DISPLAY` is set. Over SSH, the copy uses OSC 52, so your
   terminal or multiplexer must support it (for tmux, for example,
   `set -g set-clipboard on`); otherwise select the still-visible text manually.
+- **Context is missing or incomplete:** context is best-effort and only
+  available on a session route for messages, diff, and todos (the home screen
+  only reads `AGENTS.md`). Check that the session has prior messages, that the
+  todo tool was used for a todo section, and that `AGENTS.md` exists in the
+  global config directory or a project ancestor. The budget drops older
+  content first, and failed reads are silently omitted.
 - **`Send` is missing from the review dialog:** the home screen has no open
   session, so only `Copy` and `Cancel` are offered there. Open or start a
   session and run `/enhance` or `<leader>h` from it.
 - **`<leader>h` conflicts with another binding:** the default leader is
-  `ctrl+x`; check your `keybinds` in `cli.json` once the plugin reads it in
-  step 2.
+  `ctrl+x`; check your `keybinds` in `cli.json`.
 - **A dialog looks cut off:** resize the terminal; long rewrites scroll with
   Up/Down, PageUp/PageDown, Home, and End while the review dialog is open.
 
@@ -212,9 +336,16 @@ Repository layout:
 - `plugin/` — the folder symlinked into OpenCode's plugin directory:
   - `tui.tsx` — plugin entry, commands, and orchestration
   - `approval-dialog.tsx` — review dialog UI
+  - `rewrite-progress-dialog.tsx` — progress dialog while the rewrite runs
+  - `rewrite.ts` — model resolution, rewrite instructions/prompt,
+    timeout/cancel/error handling, and the busy guard
+  - `context.ts` — session context gathering, formatting, token budget, and
+    `AGENTS.md` discovery
   - `clipboard.ts` — system clipboard tools and OSC 52 fallback
   - `send.ts` — send-and-refresh helper for the current session
   - `draft.ts` — pure draft and review-action logic
   - `errors.ts` — short user-facing error messages
-- `tests/` — offline tests for the pure logic
+- `tests/` — offline tests for the pure logic (including rewrite resolution,
+  prompt rules, timeout, cancellation, errors, busy guard, context assembly
+  and budget, and `AGENTS.md` discovery)
 - `.github/workflows/ci.yml` — type check and tests
