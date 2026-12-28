@@ -25,7 +25,7 @@ export function RewriteProgressDialog(props: RewriteProgressDialogProps) {
         Model: {props.modelLabel}
       </text>
       <text fg={theme().text.muted} wrapMode="word">
-        Asking the model to rewrite your draft. Nothing is sent to the session.
+        Gathering context and rewriting your draft. Nothing is sent to the session.
       </text>
       <text fg={theme().text.base}>Rewriting…</text>
     </box>

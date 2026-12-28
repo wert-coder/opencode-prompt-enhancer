@@ -1,5 +1,5 @@
 /**
- * Enhancer — OpenCode 2.3.2 TUI plugin (step 2: model rewrite).
+ * Enhancer — OpenCode 2.3.2 TUI plugin (step 3: bounded session context).
  *
  *   /enhance <draft>  rewrite the argument with the model and review it
  *   /enhance          open the draft dialog (prefilled with the last draft)
@@ -7,12 +7,16 @@
  *
  * The rewrite uses one stateless `generate.text` request (no session, no
  * tools), with a timeout and cancellation when the progress dialog is closed.
- * The review dialog offers Send / Copy / Cancel (Copy / Cancel on the home
- * screen) and never sends without confirmation.
+ * When a session is open, recent messages, the current session diff, the
+ * latest todo list, and AGENTS.md are packed into a labeled block capped at
+ * roughly 4000 tokens and sent as information with the draft. The review
+ * dialog offers Send / Copy / Cancel (Copy / Cancel on the home screen) and
+ * never sends without confirmation.
  */
 
 import { Plugin } from "@opencode/plugin/tui"
 import { ApprovalDialog } from "./approval-dialog"
+import { collectSessionContext, loadLocalAgentsFiles } from "./context"
 import { draftFromArgument } from "./draft"
 import { shortError } from "./errors"
 import {
@@ -79,9 +83,7 @@ export default Plugin.define({
       }
     }
 
-    function showReview(text: string) {
-      const route = context.ui.router.current()
-      const sessionID = route.type === "session" ? route.sessionID : undefined
+    function showReview(text: string, sessionID: string | undefined) {
       return new Promise<void>((resolve) => {
         let settled = false
         const finish = () => {
@@ -97,7 +99,22 @@ export default Plugin.define({
       })
     }
 
+    async function gatherContext(sessionID: string | undefined, signal: AbortSignal): Promise<string> {
+      const session = sessionID ? context.data.session.get(sessionID) : undefined
+      const directory = session?.location.directory ?? context.location?.directory
+      return collectSessionContext({
+        sessionID,
+        directory,
+        signal,
+        fetchMessages: (id) => context.client.session.context({ sessionID: id }, { signal }),
+        fetchDiff: (id) => context.client.session.diff({ sessionID: id }, { signal }),
+        loadAgentsFiles: loadLocalAgentsFiles,
+      })
+    }
+
     async function rewriteAndReview(draft: string) {
+      const route = context.ui.router.current()
+      const sessionID = route.type === "session" ? route.sessionID : undefined
       const resolution = resolveRewriteModel(context.options, context.ui.model.current())
       if (!resolution.ok) {
         context.ui.toast.show({
@@ -110,8 +127,16 @@ export default Plugin.define({
       }
       const controller = new AbortController()
       const progress = showProgress(controller, modelLabel(resolution.model))
+      let sessionContext = ""
+      try {
+        sessionContext = await gatherContext(sessionID, controller.signal)
+      } catch {
+        sessionContext = ""
+      }
+      if (!progress.isPresent()) return
       const outcome = await rewriteDraft({
         draft,
+        context: sessionContext,
         model: resolution.model,
         signal: controller.signal,
         generate: (input, options) => context.client.experimental.generate.text(input, options),
@@ -128,7 +153,7 @@ export default Plugin.define({
         })
         return
       }
-      await showReview(outcome.text)
+      await showReview(outcome.text, sessionID)
     }
 
     async function openDraftPrompt() {
