@@ -6,8 +6,8 @@ rewrite is always shown for review before it is copied to the clipboard or sent
 to the current session.
 
 > **Verification status:** CI runs type checking and offline unit tests for pure
-> plugin logic only. It does not exercise the interactive TUI. Manual TUI
-> verification is tracked in GitHub issue #5; see
+> plugin logic only. It does not exercise the interactive TUI; interactive TUI
+> behavior has been manually verified. See
 > [Verification status](#verification-status).
 
 ## Contents
@@ -40,8 +40,7 @@ to the current session.
   On the home screen, include only `AGENTS.md`.
 - **Context toggle and footer status:** `/enhance-context` toggles context for
   later rewrites and persists the setting; the session prompt footer contributes
-  a `prompt.footer.status` entry. These TUI behaviors are part of the manual
-  verification checklist in GitHub issue #5.
+  a `prompt.footer.status` entry.
 - **Single-flight guard:** triggering `/enhance` or `<leader>h` while the draft
   dialog, rewrite request, or review dialog is active shows an "already busy"
   warning and does not start a second request.
@@ -93,7 +92,7 @@ Notes:
 | `<leader>h` | Open the draft dialog. With the default leader key, this is `ctrl+x` then `h`. |
 | `/enhance <draft>` | Rewrite the supplied argument directly. |
 | `/enhance` | Open the draft dialog. In slash-command autocomplete, selecting `/enhance` only inserts `/enhance `; press Enter once to accept it, then Enter again to run it without arguments. |
-| `/enhance-context` | Toggle session context on or off for later rewrites. Pending manual verification; see [Verification status](#verification-status). |
+| `/enhance-context` | Toggle session context on or off for later rewrites. |
 
 ### Rewrite workflow
 
@@ -133,11 +132,7 @@ Notes:
      available, the dialog shows a warning and keeps the text visible.
    - `Cancel`, or closing the dialog with Esc, leaves the session untouched.
 
-> The interactive TUI flows above are implemented in the plugin source. Their
-> live verification status, including review dialog behavior, busy guard, and
-> send/copy flows, is tracked in GitHub issue #5.
-
-### Session context and `/enhance-context` (pending manual verification)
+### Session context and `/enhance-context`
 
 When context is on, the plugin gathers bounded session context client-side and
 sends it under `## Context`:
@@ -152,12 +147,10 @@ sources are gathered or sent on either route, including `AGENTS.md`; the session
 prompt footer appends `· context off`. The toggle applies to later rewrites, not
 one already in progress. Persistence across restarts relies on plugin storage.
 
-The command registration, toast, footer suffix, live context scope, and
-persistence across restart are pending manual TUI verification in GitHub issue
-#5. See [Data sent to the model](#data-sent-to-the-model) for the context
-sources and budget.
+See [Data sent to the model](#data-sent-to-the-model) for the context sources
+and budget.
 
-### Footer status (pending manual verification)
+### Footer status
 
 The plugin contributes to `prompt.footer.status` on session prompts. The status
 labels defined in `plugin/status.ts` are:
@@ -175,7 +168,7 @@ the TUI, reflects the most recent enhance attempt, and resets to `✨ ready` whe
 the TUI restarts or the plugin reloads because it is not persisted.
 
 Footer status rendering, live transitions, session/home visibility, and restart
-behavior are pending manual TUI verification in GitHub issue #5.
+behavior were manually verified.
 
 ### Model selection
 
@@ -352,12 +345,10 @@ areas include:
 The tests use injected or mocked dependencies. They do not run a live OpenCode
 TUI, a live server, or a real model provider.
 
-### Manual TUI verification (issue #5)
+### Manual TUI verification
 
-The following interactive TUI behaviors are implemented in the plugin source
-but have not been verified live by the automated checks. They are tracked as a
-manual checklist in GitHub issue #5 and should not be treated as confirmed
-working until checked off there:
+Interactive TUI behavior is not covered by automated tests. It was manually
+tested, and the checklist in GitHub issue #5 is complete:
 
 - footer status rendering, transitions, session/home visibility, and
   reset-on-restart behavior
@@ -396,8 +387,8 @@ working until checked off there:
 - On Linux, `Copy` needs one of the supported clipboard tools or terminal OSC
   52 support; over SSH it relies on OSC 52. When both system copy and OSC 52
   fail, the dialog keeps the text visible for manual selection.
-- Automated tests cover pure plugin logic only; interactive TUI behavior
-  requires manual verification as described in
+- Automated tests cover pure plugin logic only; interactive TUI behavior was
+  manually verified as described in
   [Verification status](#verification-status).
 
 ## Troubleshooting
@@ -413,8 +404,7 @@ working until checked off there:
   to run it.
 - **Footer status is missing:** the enhancer status is contributed only to
   session prompts (`prompt.footer.status`), not the home screen. On a session,
-  confirm the plugin loaded without errors and restart OpenCode if needed. This
-  behavior is also part of the manual verification checklist in issue #5.
+  confirm the plugin loaded without errors and restart OpenCode if needed.
 - **Rewrite fails or times out:** the error toast shows the provider message,
   and the session footer shows `✨ failed` until the next rewrite starts. Check
   that the selected model exists and its provider is configured in OpenCode.
